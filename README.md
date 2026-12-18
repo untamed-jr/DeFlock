@@ -41,7 +41,8 @@ readers as possible. Camera alerts are worked out on your phone, there are no ac
 analytics, and nothing about your trips is stored on a server.
 **Free forever. No ads, no tracking, no accounts.**
 
-> **Status:** pre-release (0.x). Builds go to TestFlight and the Play testing tracks first. US only.
+> **Status:** pre-release (0.x). US only.
+> **Try it on iPhone:** [join the TestFlight beta](https://testflight.apple.com/join/GPkrBgMm). Android testing opens once the Google Play account is verified.
 > Background tracking during a trip is implemented but has not been run on a phone yet
 > ([details](docs/background-location.md)).
 
