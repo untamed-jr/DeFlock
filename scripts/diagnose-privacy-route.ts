@@ -38,6 +38,7 @@ const TRIPS: { name: string; from: LatLng; to: LatLng }[] = [
 const fmt = (p: LatLng): string => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
 
 let calls = 0;
+let INDEX: CameraIndex | undefined;
 const provider: RouteProvider = {
   async route(req: RouteRequest): Promise<Route[]> {
     calls++;
@@ -53,6 +54,16 @@ const provider: RouteProvider = {
     const body: unknown = await res.json();
     if (!res.ok) throw new Error(`relay ${res.status} ${JSON.stringify(body)}`);
     const routes = parseValhallaResponse(body);
+    const excluded = new Set((req.excludeLocations ?? []).map(fmt));
+    for (const r of routes) {
+      const hits = camerasOnRoute(r.shape, INDEX!, { types: ['alpr'] });
+      console.log(
+        `    -> ${hits.length} camera(s): ` +
+          hits
+            .map((h) => `${fmt(h.camera)}${excluded.has(fmt(h.camera)) ? ' [WAS EXCLUDED]' : ''}`)
+            .join('; '),
+      );
+    }
     console.log(
       `  call ${calls}: excludes=${req.excludeLocations?.length ?? 0} -> ${routes.length} route(s): ` +
         routes
@@ -84,6 +95,7 @@ async function main(): Promise<void> {
   const data = (await (await fetch(DATA)).json()) as CompactDataset;
   const { cameras } = decodeDataset(data);
   const index = new CameraIndex(cameras);
+  INDEX = index;
   console.log(`dataset: ${index.size} cameras`);
 
   for (const trip of TRIPS) {
