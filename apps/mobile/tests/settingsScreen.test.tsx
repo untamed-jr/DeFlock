@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert, type AlertButton } from 'react-native';
+import SettingsScreen from '../src/app/settings';
+import { formatUpdatedAgo } from '../src/components/CameraDataStatusRow';
+import { strings } from '../src/i18n';
+import { useCameraDataStatus } from '../src/state/cameraData';
+import { usePlaces } from '../src/state/places';
+import { DEFAULT_SETTINGS, useSettings } from '../src/state/settings';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
+);
+jest.mock('expo-router', () => ({
+  router: { back: jest.fn(), canGoBack: () => true, push: jest.fn(), replace: jest.fn() },
+}));
+
+const s = strings.settings;
+
+describe('settings screen', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    useSettings.getState().resetAll();
+    useCameraDataStatus.setState({ status: 'bundled' }, true);
+  });
+
+  it('toggles alert options and camera types', async () => {
+    await render(<SettingsScreen />);
+    await fireEvent.press(screen.getByRole('switch', { name: s.alertVoice }));
+    expect(useSettings.getState().alertVoice).toBe(false);
+
+    await fireEvent.press(screen.getByRole('switch', { name: strings.cameraTypes.speed }));
+    expect(useSettings.getState().alertTypes).toEqual(['alpr', 'red_light']);
+    await fireEvent.press(screen.getByRole('switch', { name: strings.cameraTypes.speed }));
+    expect(useSettings.getState().alertTypes).toEqual(['alpr', 'speed', 'red_light']);
+  });
+
+  it('switches units, theme and alert distance', async () => {
+    await render(<SettingsScreen />);
+    await fireEvent.press(screen.getByRole('radio', { name: `${s.units}: Kilometers` }));
+    expect(useSettings.getState().units).toBe('metric');
+    await fireEvent.press(screen.getByRole('radio', { name: `${s.theme}: Dark` }));
+    expect(useSettings.getState().theme).toBe('dark');
+    await fireEvent.press(screen.getByRole('radio', { name: `${s.alertDistance}: 800 m` }));
+    expect(useSettings.getState().alertDistanceMeters).toBe(800);
+  });
+
+  it('shows camera data status published by the data loader', async () => {
+    const onRefresh = jest.fn();
+    await render(<SettingsScreen />);
+    expect(screen.getByText(strings.cameraData.bundled)).toBeTruthy();
+
+    await act(async () =>
+      useCameraDataStatus.setState({
+        status: 'ready',
+        generatedAt: new Date(Date.now() - 2.5 * 86_400_000).toISOString(),
+        count: 48212,
+        onRefresh,
+      }),
+    );
+    expect(screen.getByText('Updated 2 days ago · 48,212 cameras')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: strings.cameraData.refresh }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('settings screen data actions', () => {
+  function pressConfirm(label: string) {
+    const alert = jest.mocked(Alert.alert);
+    const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[] | undefined;
+    const button = buttons?.find((b) => b.text === label);
+    if (!button?.onPress) throw new Error(`no ${label} button`);
+    button.onPress();
+  }
+
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  });
+
+  it('clears recent searches and favorites after confirming', async () => {
+    usePlaces.getState().addRecent({ id: 'a', name: 'A', label: 'A', lat: 1, lon: 1 });
+    usePlaces.getState().setHome({ id: 'h', name: 'H', label: 'H', lat: 1, lon: 1 });
+    await render(<SettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: s.clearPlaces }));
+    expect(usePlaces.getState().recents).toHaveLength(1);
+    await act(async () => pressConfirm(s.clearPlacesConfirm));
+    expect(usePlaces.getState().recents).toEqual([]);
+    expect(usePlaces.getState().home).toBeUndefined();
+  });
+
+  it('resets settings in one write without leaving onboarding done', async () => {
+    useSettings.getState().set({ units: 'metric', alertVoice: false, onboarded: true });
+    const seen: boolean[] = [];
+    const unsubscribe = useSettings.subscribe((state) => seen.push(state.onboarded));
+    await render(<SettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: s.resetSettings }));
+    await act(async () => pressConfirm(s.resetSettingsConfirm));
+    unsubscribe();
+
+    const { set: _set, resetAll: _reset, ...data } = useSettings.getState();
+    expect(data).toEqual({ ...DEFAULT_SETTINGS, onboarded: true });
+    expect(seen).toEqual([true]);
+  });
+});
+
+describe('formatUpdatedAgo', () => {
+  const now = Date.parse('2026-12-18T12:00:00Z');
+  it('words the age of the dataset', () => {
+    expect(formatUpdatedAgo('2026-12-18T01:00:00Z', now)).toBe('Updated today');
+    expect(formatUpdatedAgo('2026-12-17T08:00:00Z', now)).toBe('Updated yesterday');
+    expect(formatUpdatedAgo('2026-12-11T12:00:00Z', now)).toBe('Updated 7 days ago');
+    expect(formatUpdatedAgo('not a date', now)).toBeUndefined();
+  });
+});

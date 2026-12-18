@@ -1,0 +1,40 @@
+import { describe, expect, it, jest } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import AboutScreen from '../src/app/about';
+import { strings } from '../src/i18n';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
+);
+jest.mock('expo-router', () => ({
+  router: { back: jest.fn(), canGoBack: () => true, replace: jest.fn() },
+}));
+
+const a = strings.about;
+
+describe('about screen', () => {
+  it('shows the promise, licence and OpenStreetMap attribution', async () => {
+    await render(<AboutScreen />);
+    expect(screen.getByText('Free forever. No ads, no tracking, no accounts.')).toBeTruthy();
+    expect(screen.getByText('© OpenStreetMap contributors')).toBeTruthy();
+    expect(screen.getByText(a.license)).toBeTruthy();
+    expect(screen.getByText(/MIT License/)).toBeTruthy();
+    expect(screen.queryByText(/DeFlock/)).toBeNull();
+  });
+
+  it('opens the privacy policy and source code', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await render(<AboutScreen />);
+    await fireEvent.press(screen.getByRole('link', { name: a.privacyPolicy }));
+    await fireEvent.press(screen.getByRole('link', { name: a.sourceCode }));
+    expect(openURL.mock.calls.map((c) => c[0])).toEqual([
+      'https://untamed-jr.github.io/DeFlock/privacy.html',
+      'https://github.com/untamed-jr/DeFlock',
+    ]);
+  });
+});

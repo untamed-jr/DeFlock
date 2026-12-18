@@ -1,0 +1,99 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  DEFAULT_SETTINGS,
+  SETTINGS_STORAGE_KEY,
+  sanitizeSettings,
+  useSettings,
+} from '../src/state/settings';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+async function storedState(): Promise<Record<string, unknown>> {
+  const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
+  if (raw === null) throw new Error('nothing stored');
+  return (JSON.parse(raw) as { state: Record<string, unknown> }).state;
+}
+
+describe('settings store', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    useSettings.getState().resetAll();
+  });
+
+  it('starts with the plan defaults', () => {
+    const { set: _set, resetAll: _reset, ...data } = useSettings.getState();
+    expect(data).toEqual({
+      units: 'imperial',
+      theme: 'system',
+      alertTypes: ['alpr', 'speed', 'red_light'],
+      alertSound: true,
+      alertVoice: true,
+      alertHaptics: true,
+      alertDistanceMeters: 500,
+      privacyRouteDefault: true,
+      avoidEnforcementCameras: false,
+      keepAwake: true,
+      onboarded: false,
+    });
+  });
+
+  it('persists changes to AsyncStorage under sightroute.settings.v1', async () => {
+    useSettings.getState().set({ units: 'metric', alertTypes: ['alpr'], keepAwake: false });
+    const state = await storedState();
+    expect(state.units).toBe('metric');
+    expect(state.alertTypes).toEqual(['alpr']);
+    expect(state.keepAwake).toBe(false);
+    expect(state).not.toHaveProperty('set');
+  });
+
+  it('rehydrates stored settings', async () => {
+    await AsyncStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({ state: { theme: 'dark', onboarded: true }, version: 1 }),
+    );
+    await useSettings.persist.rehydrate();
+    expect(useSettings.getState().theme).toBe('dark');
+    expect(useSettings.getState().onboarded).toBe(true);
+    expect(useSettings.getState().units).toBe('imperial');
+  });
+
+  it('resetAll restores the defaults and persists them', async () => {
+    useSettings.getState().set({
+      units: 'metric',
+      theme: 'light',
+      alertTypes: [],
+      alertDistanceMeters: 800,
+      onboarded: true,
+    });
+    useSettings.getState().resetAll();
+    const { set: _set, resetAll: _reset, ...data } = useSettings.getState();
+    expect(data).toEqual(DEFAULT_SETTINGS);
+    expect(await storedState()).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('ignores invalid stored values', () => {
+    expect(
+      sanitizeSettings({ units: 'furlongs', theme: 'dark', alertTypes: ['alpr', 'bogus'], x: 1 }),
+    ).toEqual({ theme: 'dark', alertTypes: ['alpr'] });
+    expect(sanitizeSettings(null)).toEqual({});
+  });
+
+  it('finishes hydrating with defaults when the stored blob is corrupt', async () => {
+    await jest.isolateModulesAsync(async () => {
+      // The mock is CommonJS; the isolated registry hands back the bare module.
+      const storage = jest.requireMock<typeof AsyncStorage>(
+        '@react-native-async-storage/async-storage',
+      );
+      await storage.setItem(SETTINGS_STORAGE_KEY, '{not json');
+      const isolated =
+        jest.requireActual<typeof import('../src/state/settings')>('../src/state/settings');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(isolated.isSettingsHydrated()).toBe(true);
+      expect(isolated.useSettings.getState().onboarded).toBe(false);
+      expect(isolated.useSettings.getState().units).toBe('imperial');
+    });
+  });
+});
