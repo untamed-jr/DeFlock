@@ -1,0 +1,251 @@
+{
+  "trip": {
+    "locations": [
+      {
+        "type": "break",
+        "lat": 45.512255,
+        "lon": -122.653548,
+        "side_of_street": "right",
+        "original_index": 0
+      },
+      {
+        "type": "break",
+        "lat": 45.527034,
+        "lon": -122.628191,
+        "side_of_street": "left",
+        "original_index": 1
+      }
+    ],
+    "legs": [
+      {
+        "maneuvers": [
+          {
+            "type": 2,
+            "instruction": "Drive east on Southeast Hawthorne Boulevard.",
+            "verbal_succinct_transition_instruction": "Drive east on Southeast Hawthorne Boulevard",
+            "verbal_pre_transition_instruction": "Drive east on Southeast Hawthorne Boulevard for 1 mile.",
+            "verbal_post_transition_instruction": "Continue for 1 mile.",
+            "street_names": ["Southeast Hawthorne Boulevard"],
+            "bearing_after": 90,
+            "time": 129.462,
+            "length": 0.901,
+            "cost": 152.765,
+            "begin_shape_index": 0,
+            "end_shape_index": 16,
+            "verbal_multi_cue": false,
+            "travel_mode": "drive",
+            "travel_type": "car"
+          },
+          {
+            "type": 15,
+            "instruction": "Turn left onto Southeast César E. Chávez Boulevard.",
+            "verbal_transition_alert_instruction": "Turn left onto Southeast César E. Chávez Boulevard.",
+            "verbal_succinct_transition_instruction": "Turn left onto Southeast César E. Chávez Boulevard.",
+            "verbal_pre_transition_instruction": "Turn left onto Southeast César E. Chávez Boulevard.",
+            "verbal_post_transition_instruction": "Continue for 1 mile.",
+            "street_names": ["Southeast César E. Chávez Boulevard"],
+            "bearing_after": 0,
+            "time": 123.138,
+            "length": 1.025,
+            "cost": 145.303,
+            "begin_shape_index": 16,
+            "end_shape_index": 34,
+            "verbal_multi_cue": false,
+            "travel_mode": "drive",
+            "travel_type": "car"
+          },
+          {
+            "type": 10,
+            "instruction": "Turn right onto Southeast Stark Street.",
+            "verbal_transition_alert_instruction": "Turn right onto Southeast Stark Street.",
+            "verbal_succinct_transition_instruction": "Turn right onto Southeast Stark Street.",
+            "verbal_pre_transition_instruction": "Turn right onto Southeast Stark Street.",
+            "verbal_post_transition_instruction": "Continue for a quarter mile.",
+            "street_names": ["Southeast Stark Street"],
+            "bearing_after": 90,
+            "time": 46.428,
+            "length": 0.323,
+            "cost": 54.785,
+            "begin_shape_index": 34,
+            "end_shape_index": 40,
+            "verbal_multi_cue": false,
+            "travel_mode": "drive",
+            "travel_type": "car"
+          },
+          {
+            "type": 4,
+            "instruction": "You have arrived at your destination.",
+            "verbal_transition_alert_instruction": "You will arrive at your destination.",
+            "verbal_pre_transition_instruction": "You have arrived at your destination.",
+            "bearing_before": 90,
+            "time": 0,
+            "length": 0,
+            "cost": 0,
+            "begin_shape_index": 40,
+            "end_shape_index": 40,
+            "travel_mode": "drive",
+            "travel_type": "car"
+          }
+        ],
+        "summary": {
+          "has_time_restrictions": false,
+          "has_toll": false,
+          "has_highway": false,
+          "has_ferry": false,
+          "min_lat": 45.512212,
+          "min_lon": -122.653548,
+          "max_lat": 45.527051,
+          "max_lon": -122.628191,
+          "time": 299.028,
+          "length": 2.249,
+          "cost": 352.853
+        },
+        "shape": "}bzxuAvud}hF?ugA?ugAPugA?ugA?ugANugA?ugA?ugAPugA?ugA?ugANugA?ugA?ugAPugA?ugAqr@?or@?or@Yqr@?or@?or@Wqr@?or@?or@Wqr@?or@?qr@Yor@?or@?qr@Wor@?or@?qr@W?qdA?odANqdA?odA?qdAPodA"
+      }
+    ],
+    "summary": {
+      "has_time_restrictions": false,
+      "has_toll": false,
+      "has_highway": false,
+      "has_ferry": false,
+      "min_lat": 45.512212,
+      "min_lon": -122.653548,
+      "max_lat": 45.527051,
+      "max_lon": -122.628191,
+      "time": 299.028,
+      "length": 2.249,
+      "cost": 352.853
+    },
+    "status_message": "Found route between points",
+    "status": 0,
+    "units": "miles",
+    "language": "en-US"
+  },
+  "alternates": [
+    {
+      "trip": {
+        "locations": [
+          {
+            "type": "break",
+            "lat": 45.512255,
+            "lon": -122.653548,
+            "side_of_street": "right",
+            "original_index": 0
+          },
+          {
+            "type": "break",
+            "lat": 45.527034,
+            "lon": -122.628187,
+            "side_of_street": "left",
+            "original_index": 1
+          }
+        ],
+        "legs": [
+          {
+            "maneuvers": [
+              {
+                "type": 2,
+                "instruction": "Drive east on Southeast Hawthorne Boulevard.",
+                "verbal_succinct_transition_instruction": "Drive east on Southeast Hawthorne Boulevard",
+                "verbal_pre_transition_instruction": "Drive east on Southeast Hawthorne Boulevard for 1000 feet.",
+                "verbal_post_transition_instruction": "Continue for 1000 feet.",
+                "street_names": ["Southeast Hawthorne Boulevard"],
+                "bearing_after": 90,
+                "time": 26.786,
+                "length": 0.186,
+                "cost": 31.607,
+                "begin_shape_index": 0,
+                "end_shape_index": 3,
+                "verbal_multi_cue": false,
+                "travel_mode": "drive",
+                "travel_type": "car"
+              },
+              {
+                "type": 15,
+                "instruction": "Turn left onto Southeast 20th Avenue.",
+                "verbal_transition_alert_instruction": "Turn left onto Southeast 20th Avenue.",
+                "verbal_succinct_transition_instruction": "Turn left onto Southeast 20th Avenue.",
+                "verbal_pre_transition_instruction": "Turn left onto Southeast 20th Avenue.",
+                "verbal_post_transition_instruction": "Continue for 1 mile.",
+                "street_names": ["Southeast 20th Avenue"],
+                "bearing_after": 0,
+                "time": 147.316,
+                "length": 1.025,
+                "cost": 173.833,
+                "begin_shape_index": 3,
+                "end_shape_index": 21,
+                "verbal_multi_cue": false,
+                "travel_mode": "drive",
+                "travel_type": "car"
+              },
+              {
+                "type": 10,
+                "instruction": "Turn right onto Southeast Stark Street.",
+                "verbal_transition_alert_instruction": "Turn right onto Southeast Stark Street.",
+                "verbal_succinct_transition_instruction": "Turn right onto Southeast Stark Street.",
+                "verbal_pre_transition_instruction": "Turn right onto Southeast Stark Street.",
+                "verbal_post_transition_instruction": "Continue for 1 mile.",
+                "street_names": ["Southeast Stark Street"],
+                "bearing_after": 90,
+                "time": 133.598,
+                "length": 1.038,
+                "cost": 157.646,
+                "begin_shape_index": 21,
+                "end_shape_index": 40,
+                "verbal_multi_cue": false,
+                "travel_mode": "drive",
+                "travel_type": "car"
+              },
+              {
+                "type": 4,
+                "instruction": "You have arrived at your destination.",
+                "verbal_transition_alert_instruction": "You will arrive at your destination.",
+                "verbal_pre_transition_instruction": "You have arrived at your destination.",
+                "bearing_before": 90,
+                "time": 0,
+                "length": 0,
+                "cost": 0,
+                "begin_shape_index": 40,
+                "end_shape_index": 40,
+                "travel_mode": "drive",
+                "travel_type": "car"
+              }
+            ],
+            "summary": {
+              "has_time_restrictions": false,
+              "has_toll": false,
+              "has_highway": false,
+              "has_ferry": false,
+              "min_lat": 45.512246,
+              "min_lon": -122.653548,
+              "max_lat": 45.527084,
+              "max_lon": -122.628187,
+              "time": 307.7,
+              "length": 2.249,
+              "cost": 363.086
+            },
+            "shape": "}bzxuAvud}hF?eoA?goAPeoAor@?or@?qr@Wor@?or@?qr@Yor@?or@?qr@Wor@?qr@?or@Wor@?qr@?or@Yor@?qr@?or@W?oeA?qeANoeA?oeA?oeAPqeA?oeA?oeANoeA?qeA?oeANoeA?qeA?oeANoeA?oeA?qeAPoeA?oeA"
+          }
+        ],
+        "summary": {
+          "has_time_restrictions": false,
+          "has_toll": false,
+          "has_highway": false,
+          "has_ferry": false,
+          "min_lat": 45.512246,
+          "min_lon": -122.653548,
+          "max_lat": 45.527084,
+          "max_lon": -122.628187,
+          "time": 307.7,
+          "length": 2.249,
+          "cost": 363.086
+        },
+        "status_message": "Found route between points",
+        "status": 0,
+        "units": "miles",
+        "language": "en-US"
+      }
+    }
+  ],
+  "id": "sightroute"
+}
