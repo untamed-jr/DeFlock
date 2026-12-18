@@ -2,8 +2,8 @@ name: Relay smoke test
 
 # Manual only: calls the deployed relay the way the app does and checks that the answers still
 # parse as the Valhalla and Pelias shapes the app reads. Run it after deploying the relay or
-# changing its upstream key. Each run costs a few Geoapify credits (under 10 of the free plan's
-# 3,000 a day).
+# changing its upstream key. Each run should cost a few Geoapify credits (under 10 of the free
+# plan's 3,000 a day, if Geoapify charges a request's avoid points as one batch).
 #
 # Needs the repository variable EXPO_PUBLIC_RELAY_URL and the secret EXPO_PUBLIC_RELAY_TOKEN (the
 # same ones the app build uses). Prints only summaries: never the token, headers or raw bodies.
@@ -89,7 +89,8 @@ jobs:
               | (if $u == "miles" then 1609.344 else 1000 end) as $m
               | "  routes: \(1 + ((.alternates // []) | length)), legs: \($t.legs | length), maneuvers: \([$t.legs[].maneuvers[]] | length)",
                 "  units: \($u), distance: \(($t.summary.length * $m) | round) m, time: \($t.summary.time | round) s",
-                "  first maneuver types: \([$t.legs[0].maneuvers[:5][].type] | map(tostring) | join(", "))"
+                "  first maneuver types: \([$t.legs[0].maneuvers[:5][].type] | map(tostring) | join(", "))",
+                "  turns with a known type: \([$t.legs[].maneuvers[1:-1][] | select(.type != 0)] | length) of \([$t.legs[].maneuvers[1:-1][]] | length), maneuvers with street names: \([$t.legs[].maneuvers[] | select((.street_names // []) | length > 0)] | length)"
             ' "$f" || { fail "$1: not a Valhalla trip"; return; }
             jq -e '
               .id == "sightroute"
@@ -102,8 +103,10 @@ jobs:
                 and (.begin_shape_index | type) == "number" and (.end_shape_index | type) == "number"
                 and (.length | type) == "number" and (.time | type) == "number")
             ' "$f" >/dev/null || fail "$1: trip is missing fields the app reads"
-            jq -e '.trip.legs[0].maneuvers[0].type as $t | $t >= 1 and $t <= 3' "$f" >/dev/null \
-              || fail "$1: the first maneuver is not a start (maneuver types are not mapped)"
+            # The relay falls back to "start" and "arrive" for a leg's ends, so only the turns in
+            # between show whether Geoapify's maneuver names arrived and were mapped.
+            jq -e '[.trip.legs[].maneuvers[1:-1][].type] | any(. != 0)' "$f" >/dev/null \
+              || fail "$1: no turn has a known maneuver type (instruction types missing or not mapped)"
             # Ferry Building to the Mission is about 5 km by road.
             jq -e '
               (if .trip.units == "miles" then 1609.344 else 1000 end) as $m
