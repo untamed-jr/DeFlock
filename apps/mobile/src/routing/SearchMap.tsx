@@ -31,7 +31,10 @@ export function SearchMap({ near }: { near?: LatLng }) {
       </MapView>
       <View
         pointerEvents="box-none"
-        style={[styles.attribution, { left: spacing.sm, bottom: insets.bottom + spacing.xs }]}
+        style={[
+          styles.attribution,
+          { left: spacing.sm, right: spacing.sm, bottom: insets.bottom + spacing.xs },
+        ]}
       >
         <Attribution />
       </View>

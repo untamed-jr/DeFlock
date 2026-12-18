@@ -40,6 +40,8 @@ import { useSettings } from '../state/settings';
 import { useTheme } from '../theme/useTheme';
 
 const KEEP_AWAKE_TAG = 'sightroute-trip';
+/** Size of the floating mute and recenter buttons. */
+const CONTROL_SIZE = 56;
 /** Cameras drawn on the trip map: those within this distance of the driver. */
 const MAP_CAMERA_RADIUS_METERS = 3000;
 /** The camera list is rebuilt when the driver has moved about this far (0.005° ≈ 500 m). */
@@ -240,7 +242,11 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
         following={following}
         onUserPan={onUserPan}
         padding={{ top: topHeight + insets.top, bottom: mapBottomCover }}
-        attributionLeft={Math.max(insets.left, spacing.xs)}
+        attributionInsets={{
+          left: Math.max(insets.left, spacing.xs),
+          // Clear of the mute and recenter column.
+          right: Math.max(insets.right, spacing.sm) + CONTROL_SIZE + spacing.xs,
+        }}
         visibleTypes={alertTypes}
       />
 
@@ -324,7 +330,7 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
         <IconButton
           icon={muted ? 'volume-off' : 'volume'}
           variant="floating"
-          size={56}
+          size={CONTROL_SIZE}
           selected={muted}
           accessibilityLabel={muted ? navStrings.controls.unmute : navStrings.controls.mute}
           onPress={() => setMuted((m) => !m)}
@@ -334,7 +340,7 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
           <IconButton
             icon="locate"
             variant="accent"
-            size={56}
+            size={CONTROL_SIZE}
             accessibilityLabel={navStrings.controls.recenter}
             onPress={() => setFollowing(true)}
             testID="recenter-button"

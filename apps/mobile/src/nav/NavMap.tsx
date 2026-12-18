@@ -45,13 +45,17 @@ export interface NavMapProps {
   onUserPan: () => void;
   /** Space covered by the banner and trip bar, so the driver sits in the visible part. */
   padding?: { top?: number; bottom?: number };
-  /** Keeps the map credit clear of the screen edge (safe area), in points. Default 8. */
-  attributionLeft?: number;
+  /**
+   * Room for the map credit, in points from the map's left and right edges: clear of the safe
+   * area on the left and of floating buttons on the right. Default 8 on both sides.
+   */
+  attributionInsets?: { left: number; right: number };
   /** Camera types to show; defaults to the types of `cameras`. */
   visibleTypes?: readonly CameraType[];
 }
 
 const NO_TYPES: readonly CameraType[] = [];
+const DEFAULT_ATTRIBUTION_INSETS = { left: 8, right: 8 };
 
 function toLngLat(p: LatLng): LngLat {
   return [p.lon, p.lat];
@@ -88,7 +92,7 @@ export const NavMap = memo(function NavMap({
   following,
   onUserPan,
   padding,
-  attributionLeft = 8,
+  attributionInsets = DEFAULT_ATTRIBUTION_INSETS,
   visibleTypes,
 }: NavMapProps) {
   // NavMap re-renders on every fix: keep the layer inputs stable between fixes.
@@ -197,7 +201,14 @@ export const NavMap = memo(function NavMap({
       {/* Map data and tiles credit, above the trip bar. */}
       <View
         pointerEvents="box-none"
-        style={[styles.attribution, { left: attributionLeft, bottom: (padding?.bottom ?? 0) + 8 }]}
+        style={[
+          styles.attribution,
+          {
+            left: attributionInsets.left,
+            right: attributionInsets.right,
+            bottom: (padding?.bottom ?? 0) + 8,
+          },
+        ]}
       >
         <Attribution />
       </View>

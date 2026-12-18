@@ -143,7 +143,11 @@ export function RoutePreviewMap({
         pointerEvents="box-none"
         style={[
           styles.attribution,
-          { left: insets.left + spacing.xs, bottom: insets.bottom + spacing.xs },
+          {
+            left: insets.left + spacing.xs,
+            right: insets.right + spacing.xs,
+            bottom: insets.bottom + spacing.xs,
+          },
         ]}
       >
         <Attribution />

@@ -108,8 +108,10 @@ describe('CameraLayer', () => {
     expect(JSON.stringify(ring.props.filter)).toContain('osm-n1');
   });
 
-  it('has no highlight layer when no camera is highlighted', async () => {
+  it('keeps the ring layer in place, matching nothing, when no camera is highlighted', async () => {
     await render(<CameraLayer cameras={[CAMERA]} visibleTypes={['alpr']} />);
-    expect(screen.queryByTestId('layer-cameras-highlight')).toBeNull();
+    const filter = JSON.stringify(screen.getByTestId('layer-cameras-highlight').props.filter);
+    expect(filter).toContain('["==",["get","id"],""]');
+    expect(filter).not.toContain('osm-n1');
   });
 });

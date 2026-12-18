@@ -122,14 +122,14 @@ export function CameraLayer({
           layout={styles.clusterLabel.layout}
           paint={styles.clusterLabel.paint}
         />
-        {highlightedId ? (
-          <Layer
-            type="circle"
-            id={`${id}-highlight`}
-            filter={['all', styles.singleFilter, ['==', ['get', 'id'], highlightedId]]}
-            paint={styles.cameraHighlight}
-          />
-        ) : null}
+        {/* Always mounted, so it keeps its place under the markers; matches nothing when no
+            camera is highlighted (no camera id is empty). */}
+        <Layer
+          type="circle"
+          id={`${id}-highlight`}
+          filter={['all', styles.singleFilter, ['==', ['get', 'id'], highlightedId ?? '']]}
+          paint={styles.cameraHighlight}
+        />
         <Layer
           type="circle"
           id={`${id}-camera`}
