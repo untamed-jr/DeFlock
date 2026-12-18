@@ -20,7 +20,7 @@ import { IconButton } from '../components/IconButton';
 import { strings } from '../i18n';
 import { routingStrings } from '../i18n/routing';
 import { getSearchBias } from '../routing/location';
-import { PlaceRow } from '../routing/PlaceRow';
+import { PlaceRow } from '../components/PlaceRow';
 import { MIN_QUERY_LENGTH, usePlaceSearch } from '../routing/usePlaceSearch';
 import { usePlaces } from '../state/places';
 import { useTrip } from '../state/trip';
