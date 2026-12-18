@@ -22,11 +22,17 @@ const withoutBackgroundFetch: ConfigPlugin = (cfg) =>
     return mod;
   });
 
+// The project on expo.dev, owned by the sightroute organization. EAS_PROJECT_ID overrides it
+// for a fork that builds under its own Expo account.
+const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID || '00832563-e4f9-4717-92fe-c7fba3a1d3c6';
+
 export default ({ config }: ConfigContext): ExpoConfig =>
   withoutBackgroundFetch({
     ...config,
     name: 'Sightroute',
     slug: 'sightroute',
+    // The Expo organization that owns the project on expo.dev.
+    owner: 'sightroute',
     scheme: 'sightroute',
     // Store version strings must be plain numbers: 1.0.0-rc.2 ships as 1.0.0 (build number differs).
     version: rootPackage.version.split('-')[0],
@@ -111,8 +117,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
     ],
     experiments: { typedRoutes: true },
     extra: {
-      // Set after `eas init` (owner step); EAS builds fail without it.
-      ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}),
+      // The Sightroute project on expo.dev (not a secret). EAS builds fail without it.
+      eas: { projectId: EAS_PROJECT_ID },
       relayUrl: RELAY_URL,
       dataBaseUrl: DATA_BASE_URL,
       relayToken: process.env.EXPO_PUBLIC_RELAY_TOKEN ?? 'dev',

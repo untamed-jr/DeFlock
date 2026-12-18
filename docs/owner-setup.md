@@ -22,6 +22,15 @@ Done:
 - ✅ **Default branch is `main`**, and **head branches are deleted automatically** after a pull
   request is merged (step 3.1).
 - ✅ **Google Play Console organization account created.**
+- ✅ **Stadia Maps** (step 5): account and "Sightroute relay" property made; the plan and logging
+  questions were emailed to Stadia on 2026-12-18 (answer pending).
+- ✅ **Cloudflare** (steps 4 and 6): a separate **Sightroute** account; `CLOUDFLARE_ACCOUNT_ID` and
+  `CLOUDFLARE_API_TOKEN` saved in GitHub; the relay is deployed at
+  `https://sightroute-relay.sightroute.workers.dev` with `UPSTREAM_API_KEY` and `APP_TOKEN` set;
+  `EXPO_PUBLIC_RELAY_TOKEN` (secret) and `EXPO_PUBLIC_RELAY_URL` (variable) saved in GitHub.
+- ✅ **Expo** (step 7, first part): account, **sightroute** organization, `sightroute-builder`
+  robot with a token, and the project (ID `00832563-e4f9-4717-92fe-c7fba3a1d3c6`, now in
+  `app.config.ts`).
 
 Waiting on someone else:
 
@@ -29,8 +38,8 @@ Waiting on someone else:
   create the Play app record (step 10, Play half) or use the testing tracks (step 14). Nothing to
   do but wait; check the Play Console for emails or requests for documents.
 
-Not started: the rest of step 3 (3.3 to 3.8), Cloudflare (4), Stadia (5), the relay (6), Expo
-(7), credentials (11), builds (12) and testing (13, 14).
+Not started: the rest of step 3 (3.3 to 3.8), the rest of Expo (7.4 and 7.5), credentials (11),
+builds (12) and testing (13, 14).
 
 ### What to do next, in order
 
@@ -61,10 +70,10 @@ Not started: the rest of step 3 (3.3 to 3.8), Cloudflare (4), Stadia (5), the re
 | 1   | Check the website and domain-email requirement | ✅ done for Apple        | $0, or a domain                  | 15 min    | n/a                                       |
 | 2   | Get a D-U-N-S number for the LLC               | ✅ done for Apple        | $0                               | 15 min    | n/a                                       |
 | 3   | GitHub repository settings                     | partly: 3.1 and 3.2 done | $0                               | 20 min    | n/a                                       |
-| 4   | Cloudflare account and API token               | to do                    | $0 (Workers Free)                | 15 min    | n/a                                       |
-| 5   | Stadia Maps account and questions              | to do                    | $0 to start; $20/month if needed | 15 min    | Stadia's reply                            |
-| 6   | Set the relay's secrets and deploy it          | to do                    | $0                               | 15 min    | n/a                                       |
-| 7   | Expo account, project and token                | to do                    | $0 (Free plan)                   | 30 min    | n/a                                       |
+| 4   | Cloudflare account and API token               | ✅ done                  | $0 (Workers Free)                | 15 min    | n/a                                       |
+| 5   | Stadia Maps account and questions              | ✅ asked                 | $0 to start; $20/month if needed | 15 min    | Stadia's reply                            |
+| 6   | Set the relay's secrets and deploy it          | ✅ done                  | $0                               | 15 min    | n/a                                       |
+| 7   | Expo account, project and token                | in progress              | $0 (Free plan)                   | 30 min    | n/a                                       |
 | 8   | Apple Developer Program (organization)         | ✅ done                  | $99/year                         | done      | n/a                                       |
 | 9   | Google Play Console (organization)             | account made, verifying  | $25 once                         | done      | Google's verification, up to several days |
 | 10  | Create the app records in both stores          | Apple done; Play blocked | $0                               | 30 min    | Play record waits for verification        |
@@ -280,11 +289,11 @@ reportedly has Xcode 27.1 too, so iOS could later build on EAS instead.) **Time:
    npx eas-cli@latest init
    ```
 
-   `init` creates the project on expo.dev and prints its project ID. `app.config.ts` is a
-   TypeScript file and reads the ID from the `EAS_PROJECT_ID` environment variable (see
-   `extra.eas` there), so `init` may ask you to add it by hand. Send the ID to the lead (or
-   open an issue) so it is wired in for CI, which does not set `EAS_PROJECT_ID` yet; builds fail
-   with "EAS project not configured" without it.
+   `init` creates the project on expo.dev and prints its project ID. You can also create it on
+   the website instead: in the organization, **Projects → Create a project** with the slug
+   `sightroute`. Sightroute's project already exists: its ID and the `sightroute` owner are set in
+   `app.config.ts`. A fork that builds under its own Expo account sets `EAS_PROJECT_ID` to its own
+   ID; builds fail with "EAS project not configured" without one.
 
 3. Create the token: **expo.dev → Account settings → Access tokens → Create token**
    ([Expo: programmatic access](https://docs.expo.dev/accounts/programmatic-access/)). A
