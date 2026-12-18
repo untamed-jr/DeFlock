@@ -6,9 +6,9 @@ import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.lang.ref.WeakReference
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 
 private const val EVENT_POSTURE_CHANGE = "onPostureChange"
 
@@ -29,24 +29,25 @@ class FoldPostureModule : Module() {
   @Volatile
   private var latest: Map<String, Any?> = unknownPayload()
 
-  override fun definition() = ModuleDefinition {
-    Name("FoldPosture")
+  override fun definition() =
+    ModuleDefinition {
+      Name("FoldPosture")
 
-    Events(EVENT_POSTURE_CHANGE)
+      Events(EVENT_POSTURE_CHANGE)
 
-    Function("getPosture") {
-      startTracking()
-      latest
+      Function("getPosture") {
+        startTracking()
+        latest
+      }
+
+      OnCreate { startTracking() }
+
+      OnActivityEntersForeground { startTracking() }
+
+      OnActivityDestroys { stopTracking() }
+
+      OnDestroy { stopTracking() }
     }
-
-    OnCreate { startTracking() }
-
-    OnActivityEntersForeground { startTracking() }
-
-    OnActivityDestroys { stopTracking() }
-
-    OnDestroy { stopTracking() }
-  }
 
   /** Starts one collector for the current Activity. Idempotent and safe from any thread. */
   @Synchronized
@@ -55,11 +56,13 @@ class FoldPostureModule : Module() {
     if (job?.isActive == true && trackedActivity?.get() === activity) return
     stopTracking()
     trackedActivity = WeakReference(activity)
-    job = appContext.mainQueue.launch {
-      WindowInfoTracker.getOrCreate(activity)
-        .windowLayoutInfo(activity)
-        .collect { info -> publish(toPayload(activity, info)) }
-    }
+    job =
+      appContext.mainQueue.launch {
+        WindowInfoTracker
+          .getOrCreate(activity)
+          .windowLayoutInfo(activity)
+          .collect { info -> publish(toPayload(activity, info)) }
+      }
   }
 
   /** Reentrant from `startTracking` (same monitor). Idempotent and safe from any thread. */
@@ -76,31 +79,38 @@ class FoldPostureModule : Module() {
     sendEvent(EVENT_POSTURE_CHANGE, payload)
   }
 
-  private fun toPayload(activity: Activity, info: WindowLayoutInfo): Map<String, Any?> {
-    val fold = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
-      ?: return unknownPayload()
-    val posture = when (fold.state) {
-      FoldingFeature.State.HALF_OPENED -> "half_open"
-      FoldingFeature.State.FLAT -> "flat"
-      else -> "unknown"
-    }
+  private fun toPayload(
+    activity: Activity,
+    info: WindowLayoutInfo,
+  ): Map<String, Any?> {
+    val fold =
+      info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
+        ?: return unknownPayload()
+    val posture =
+      when (fold.state) {
+        FoldingFeature.State.HALF_OPENED -> "half_open"
+        FoldingFeature.State.FLAT -> "flat"
+        else -> "unknown"
+      }
     if (!fold.isSeparating) {
       return mapOf("posture" to posture, "hinge" to null)
     }
     val density = activity.resources.displayMetrics.density
     val bounds = fold.bounds
-    val orientation = if (fold.orientation == FoldingFeature.Orientation.VERTICAL) {
-      "vertical"
-    } else {
-      "horizontal"
-    }
-    val hinge = mapOf(
-      "x" to (bounds.left / density).toDouble(),
-      "y" to (bounds.top / density).toDouble(),
-      "width" to (bounds.width() / density).toDouble(),
-      "height" to (bounds.height() / density).toDouble(),
-      "orientation" to orientation
-    )
+    val orientation =
+      if (fold.orientation == FoldingFeature.Orientation.VERTICAL) {
+        "vertical"
+      } else {
+        "horizontal"
+      }
+    val hinge =
+      mapOf(
+        "x" to (bounds.left / density).toDouble(),
+        "y" to (bounds.top / density).toDouble(),
+        "width" to (bounds.width() / density).toDouble(),
+        "height" to (bounds.height() / density).toDouble(),
+        "orientation" to orientation,
+      )
     return mapOf("posture" to posture, "hinge" to hinge)
   }
 

@@ -87,6 +87,16 @@ the [versioned docs](https://docs.expo.dev/versions/v58.0.0/) rather than memory
 - TypeScript in strict mode. No `any` unless unavoidable, never `@ts-ignore`.
 - Prettier (100 columns, single quotes, trailing commas) and ESLint, both run by `npm run check`.
 - No `console.log` in shipped code.
+- Other languages have their own formatter or linter, checked by the `other-languages` CI job
+  (and the iOS job for Swift):
+  - Python: [ruff](https://docs.astral.sh/ruff/) (`ruff format`, `ruff check`; config in `ruff.toml`).
+  - Kotlin: [ktlint](https://pinterest.github.io/ktlint/) (config in `.editorconfig`). Fix with
+    `ktlint --format`.
+  - Swift: [swift-format](https://github.com/swiftlang/swift-format), shipped with Xcode (config in
+    `.swift-format`). Fix with `xcrun swift-format format --in-place <file>`.
+  - TOML: [taplo](https://taplo.tamasfe.dev/) (`npx taplo fmt`, `npx taplo lint`).
+  - GitHub workflows: [actionlint](https://github.com/rhysd/actionlint), which also runs
+    shellcheck on `run:` blocks. Install it and run `actionlint` if you edit a workflow.
 - Accessibility: Dynamic Type and font scaling, VoiceOver and TalkBack labels, 44 pt touch
   targets, WCAG AA contrast, Reduce Motion respected.
 

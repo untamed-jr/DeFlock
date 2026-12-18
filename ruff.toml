@@ -1,0 +1,6 @@
+# Python is only used for the one-off brand tooling in brand/source/.
+target-version = "py310"
+
+[lint]
+# Pyflakes + pycodestyle errors (the defaults), import sorting and pyupgrade.
+select = ["E", "F", "I", "UP"]

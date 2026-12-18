@@ -32,6 +32,54 @@ jobs:
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
+  # Languages Prettier and ESLint don't cover: Python, Kotlin, TOML and the workflow files.
+  # Swift is checked in the iOS job below because swift-format ships with Xcode.
+  other-languages:
+    name: Lint Python, Kotlin, TOML and workflows
+    runs-on: ubuntu-latest
+    env:
+      KTLINT_VERSION: '2.0.0'
+      KTLINT_SHA256: 863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5
+      ACTIONLINT_VERSION: '1.7.12'
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - name: Install ruff
+        run: pip install ruff==0.16.9
+      - name: Ruff format
+        run: ruff format --check
+      - name: Ruff lint
+        run: ruff check
+      - name: Taplo format
+        run: npx taplo fmt --check
+      - name: Taplo lint
+        run: npx taplo lint
+      - name: Install ktlint (checksummed release)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ktlint" \
+            "https://github.com/pinterest/ktlint/releases/download/${KTLINT_VERSION}/ktlint"
+          echo "${KTLINT_SHA256}  $RUNNER_TEMP/ktlint" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/ktlint"
+      - name: ktlint
+        run: '"$RUNNER_TEMP/ktlint" "apps/mobile/modules/**/*.kt"'
+      - name: Install actionlint (checksummed release)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+      # Also runs shellcheck (preinstalled on the runner) on every `run:` block.
+      - name: actionlint
+        run: '"$RUNNER_TEMP/actionlint" -color'
+
   bundle:
     name: Export JS bundles (iOS + Android)
     runs-on: ubuntu-latest
@@ -81,6 +129,9 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode_27.1.app
           xcodebuild -version
+      # swift-format ships with Xcode; config in .swift-format.
+      - name: swift-format lint
+        run: xcrun swift-format lint --strict --recursive apps/mobile/modules
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc

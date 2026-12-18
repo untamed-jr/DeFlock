@@ -1,0 +1,5 @@
+include = ["**/*.toml"]
+exclude = ["**/node_modules/**", "**/.wrangler/**", "apps/mobile/ios/**", "apps/mobile/android/**"]
+
+[formatting]
+column_width = 100

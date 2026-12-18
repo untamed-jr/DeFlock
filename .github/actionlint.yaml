@@ -1,0 +1,5 @@
+# "xcode-27" is a custom runner label (a larger macOS runner with Xcode 27.1), not one of GitHub's
+# standard labels, so actionlint needs to be told about it.
+self-hosted-runner:
+  labels:
+    - xcode-27
