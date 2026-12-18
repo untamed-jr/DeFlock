@@ -19,10 +19,10 @@
 <p align="center">
   <a href="https://github.com/untamed-jr/sightroute/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/untamed-jr/sightroute/ci.yml?branch=main&label=CI&style=flat-square"></a>
   <a href="https://github.com/untamed-jr/sightroute/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/untamed-jr/sightroute?include_prereleases&sort=semver&label=release&style=flat-square"></a>
-  <a href="https://github.com/untamed-jr/sightroute/actions/workflows/camera-data.yml"><img alt="camera data" src="https://img.shields.io/github/actions/workflow/status/untamed-jr/sightroute/camera-data.yml?branch=main&label=camera%20data&style=flat-square"></a>
-  <a href="https://github.com/untamed-jr/sightroute/actions/workflows/pages.yml"><img alt="Pages deploy" src="https://img.shields.io/github/actions/workflow/status/untamed-jr/sightroute/pages.yml?branch=main&label=Pages%20deploy&style=flat-square"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square"></a>
+  <img alt="Platforms: iOS and Android" src="https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey?style=flat-square">
   <a href="https://untamed-jr.github.io/sightroute/data/manifest.json"><img alt="Cameras mapped" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Funtamed-jr.github.io%2Fsightroute%2Fdata%2Fmanifest.json&query=%24.count&label=cameras%20mapped&color=1F8A70&style=flat-square"></a>
+  <a href="docs/privacy-data-flows.md"><img alt="No tracking" src="https://img.shields.io/badge/tracking-none-1F8A70?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -30,21 +30,8 @@
   <a href="https://docs.expo.dev/versions/v58.0.0/"><img alt="Expo SDK 58" src="https://img.shields.io/badge/Expo%20SDK-58-000020?logo=expo&logoColor=white&style=flat-square"></a>
   <a href="https://reactnative.dev"><img alt="React Native 0.88" src="https://img.shields.io/badge/React%20Native-0.88-20232A?logo=react&logoColor=61DAFB&style=flat-square"></a>
   <a href="https://maplibre.org"><img alt="MapLibre" src="https://img.shields.io/badge/MapLibre-396CB2?logo=maplibre&logoColor=white&style=flat-square"></a>
-  <a href="https://workers.cloudflare.com"><img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare%20Workers-F38020?logo=cloudflareworkers&logoColor=white&style=flat-square"></a>
-  <a href="https://www.openstreetmap.org/copyright"><img alt="OpenStreetMap data, ODbL" src="https://img.shields.io/badge/data-OpenStreetMap%20%C2%B7%20ODbL-7EBC6F?logo=openstreetmap&logoColor=white&style=flat-square"></a>
-  <img alt="Platforms: iOS and Android" src="https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey?style=flat-square">
-</p>
-
-<p align="center">
+  <a href="https://www.openstreetmap.org/copyright"><img alt="OpenStreetMap data" src="https://img.shields.io/badge/data-OpenStreetMap-7EBC6F?logo=openstreetmap&logoColor=white&style=flat-square"></a>
   <a href="https://prettier.io"><img alt="code style: prettier" src="https://img.shields.io/badge/code_style-prettier-ff69b4?logo=prettier&logoColor=white&style=flat-square"></a>
-  <a href="https://eslint.org"><img alt="ESLint" src="https://img.shields.io/badge/linted_with-ESLint-4B32C3?logo=eslint&logoColor=white&style=flat-square"></a>
-  <a href="https://github.com/astral-sh/ruff"><img alt="Ruff" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json&style=flat-square"></a>
-  <a href="https://pinterest.github.io/ktlint/"><img alt="ktlint" src="https://img.shields.io/badge/linted_with-ktlint-7F52FF?logo=kotlin&logoColor=white&style=flat-square"></a>
-  <a href="https://www.conventionalcommits.org/en/v1.0.0/"><img alt="Conventional Commits" src="https://img.shields.io/badge/Conventional%20Commits-1.0.0-FE5196?logo=conventionalcommits&logoColor=white&style=flat-square"></a>
-  <a href="https://github.com/googleapis/release-please"><img alt="release-please" src="https://img.shields.io/badge/releases-release--please-1F8A70?logo=github&logoColor=white&style=flat-square"></a>
-  <a href=".github/dependabot.yml"><img alt="Dependabot enabled" src="https://img.shields.io/badge/dependabot-enabled-025E8C?logo=dependabot&logoColor=white&style=flat-square"></a>
-  <a href="docs/privacy-data-flows.md"><img alt="No tracking" src="https://img.shields.io/badge/tracking-none-1F8A70?style=flat-square"></a>
-  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-1F8A70?style=flat-square"></a>
 </p>
 
 **Sightroute** is a free, open-source navigation app for iPhone and Android that shows automated
