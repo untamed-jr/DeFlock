@@ -1,0 +1,420 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { CameraIndex, type Fix, type PlannedRoutes } from '@sightroute/core';
+
+import { TripTrackingError } from '../src/nav/locationTask';
+import {
+  createNavigationSession,
+  type NavConfig,
+  type NavDeps,
+} from '../src/nav/navigationSession';
+import type { SpeechLine } from '../src/nav/speechQueue';
+import { eastRoute, fixAt, planOf } from './navFixtures';
+
+jest.mock('expo-location', () => ({}));
+jest.mock('expo-task-manager', () => ({ defineTask: jest.fn() }));
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
+function setup(overrides: { config?: Partial<NavConfig>; deps?: Partial<NavDeps> } = {}) {
+  let now = 0;
+  let onFix: ((fix: Fix) => void) | undefined;
+  const stopTracking = jest.fn();
+  const said: SpeechLine[] = [];
+  const relay = { route: jest.fn(async () => []) };
+  const deps: NavDeps = {
+    startTracking: jest.fn(async (cb: (fix: Fix) => void) => {
+      onFix = cb;
+      return stopTracking;
+    }),
+    planRoutes: jest.fn(async (): Promise<PlannedRoutes> => {
+      throw new Error('relay down');
+    }),
+    getRelayClient: () => relay,
+    now: () => now,
+    say: (line) => said.push(line),
+    silence: jest.fn(),
+    ...overrides.deps,
+  };
+  const config: NavConfig = {
+    mode: 'route',
+    route: eastRoute(),
+    privacy: true,
+    getIndex: () => new CameraIndex([]),
+    getAvoidTypes: () => ['alpr'],
+    getUnits: () => 'imperial',
+    isMuted: () => false,
+    onFix: jest.fn(),
+    onReroute: jest.fn(),
+    onArrive: jest.fn(),
+    ...overrides.config,
+  };
+  const session = createNavigationSession(config, deps);
+  return {
+    session,
+    deps,
+    config,
+    relay,
+    stopTracking,
+    said,
+    setNow: (t: number) => {
+      now = t;
+    },
+    fix: (f: Fix) => onFix?.(f),
+    texts: () => said.map((l) => (typeof l.text === 'function' ? l.text() : l.text)),
+  };
+}
+
+describe('navigation session', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('starts tracking and reports progress along the route', async () => {
+    const t = setup();
+    t.session.start();
+    expect(t.session.getSnapshot().status).toBe('starting');
+    await flush();
+    expect(t.session.getSnapshot().status).toBe('active');
+    expect(t.deps.startTracking).toHaveBeenCalledWith(expect.any(Function), { mode: 'navigate' });
+
+    t.fix(fixAt(500));
+    const snap = t.session.getSnapshot();
+    expect(snap.progress?.remainingMeters).toBeCloseTo(1500, -1);
+    expect(snap.progress?.maneuverIndex).toBe(1);
+    expect(snap.heading).toBe(90);
+    expect(t.config.onFix).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails with no_route and never starts tracking when there is no route', async () => {
+    const t = setup({ config: { route: undefined } });
+    t.session.start();
+    await flush();
+    expect(t.session.getSnapshot()).toMatchObject({ status: 'error', error: 'no_route' });
+    expect(t.deps.startTracking).not.toHaveBeenCalled();
+  });
+
+  it('reports a permission error', async () => {
+    const t = setup({
+      deps: {
+        startTracking: jest.fn(async () => {
+          throw new TripTrackingError('permission');
+        }),
+      },
+    });
+    t.session.start();
+    await flush();
+    expect(t.session.getSnapshot()).toMatchObject({ status: 'error', error: 'permission' });
+  });
+
+  it('does not reroute on one noisy fix', async () => {
+    const t = setup();
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100));
+    t.fix(fixAt(200, 300));
+    t.fix(fixAt(300));
+    t.fix(fixAt(400, 300));
+    t.fix(fixAt(500));
+    await flush();
+    expect(t.deps.planRoutes).not.toHaveBeenCalled();
+  });
+
+  it('reroutes after 2 off-route fixes, with the trip’s privacy choice', async () => {
+    const next = eastRoute('rerouted', 1500, 0.003);
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(async () => planOf(next));
+    const t = setup({
+      deps: { planRoutes },
+      config: { destination: { lat: 0.003, lon: 0.02 }, getAvoidTypes: () => ['alpr', 'speed'] },
+    });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100));
+    t.fix(fixAt(200, 300));
+    const off = fixAt(300, 300);
+    t.fix(off);
+    expect(t.session.getSnapshot().rerouting).toBe(true);
+    await flush();
+
+    expect(planRoutes).toHaveBeenCalledTimes(1);
+    expect(planRoutes).toHaveBeenCalledWith(
+      t.relay,
+      {
+        origin: { lat: off.lat, lon: off.lon },
+        destination: { lat: 0.003, lon: 0.02 },
+        units: 'imperial',
+      },
+      expect.any(CameraIndex),
+      expect.objectContaining({ privacy: true, avoidTypes: ['alpr', 'speed'] }),
+    );
+    const snap = t.session.getSnapshot();
+    expect(snap.route?.id).toBe('rerouted');
+    expect(snap.rerouting).toBe(false);
+    expect(snap.rerouteUnavailable).toBe(false);
+    expect(t.config.onReroute).toHaveBeenCalledWith(planOf(next));
+  });
+
+  it('reroutes at most once per 10 s while the driver stays off the route', async () => {
+    const t = setup();
+    t.session.start();
+    await flush();
+    for (let s = 0; s < 10; s++) {
+      t.setNow(s * 1000);
+      t.fix(fixAt(100 + s * 10, 300));
+      await flush();
+    }
+    // Off route since the 2nd fix (t = 1 s): one attempt in the 9 s since.
+    expect(t.deps.planRoutes).toHaveBeenCalledTimes(1);
+
+    t.setNow(10_999);
+    t.fix(fixAt(210, 300));
+    await flush();
+    expect(t.deps.planRoutes).toHaveBeenCalledTimes(1);
+
+    t.setNow(11_000);
+    t.fix(fixAt(220, 300));
+    await flush();
+    expect(t.deps.planRoutes).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not start a second reroute while one is in flight', async () => {
+    let resolve: ((p: PlannedRoutes) => void) | undefined;
+    const planRoutes = jest.fn(
+      () =>
+        new Promise<PlannedRoutes>((r) => {
+          resolve = r;
+        }),
+    );
+    const t = setup({ deps: { planRoutes } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100, 300));
+    t.fix(fixAt(110, 300));
+    t.setNow(60_000);
+    t.fix(fixAt(120, 300));
+    t.fix(fixAt(130, 300));
+    await flush();
+    expect(planRoutes).toHaveBeenCalledTimes(1);
+    resolve?.(planOf(eastRoute('late')));
+    await flush();
+    expect(t.session.getSnapshot().route?.id).toBe('late');
+  });
+
+  it('keeps the old route and shows the offline notice when the relay is unavailable', async () => {
+    const t = setup({
+      deps: {
+        getRelayClient: () => {
+          throw new Error('getRelayClient: not implemented yet (Task 10)');
+        },
+        planRoutes: jest.fn(async () => planOf(eastRoute('never'))),
+      },
+    });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100, 300));
+    t.fix(fixAt(110, 300));
+    await flush();
+    const snap = t.session.getSnapshot();
+    expect(snap.route?.id).toBe('east');
+    expect(snap.rerouting).toBe(false);
+    expect(snap.rerouteUnavailable).toBe(true);
+
+    // Back on the route: the notice goes away.
+    t.fix(fixAt(120));
+    expect(t.session.getSnapshot().rerouteUnavailable).toBe(false);
+  });
+
+  it('skips the reroute without camera data', async () => {
+    const t = setup({ config: { getIndex: () => null } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100, 300));
+    t.fix(fixAt(110, 300));
+    await flush();
+    expect(t.deps.planRoutes).not.toHaveBeenCalled();
+    expect(t.session.getSnapshot().rerouteUnavailable).toBe(true);
+  });
+
+  it('arrives within 30 m of the destination: stops tracking and reports it once', async () => {
+    const t = setup();
+    t.session.start();
+    await flush();
+    t.fix(fixAt(1900));
+    expect(t.session.getSnapshot().status).toBe('active');
+    t.fix(fixAt(1965));
+    expect(t.session.getSnapshot().status).toBe('active');
+    t.fix(fixAt(1975));
+    expect(t.session.getSnapshot().status).toBe('arrived');
+    expect(t.stopTracking).toHaveBeenCalledTimes(1);
+    expect(t.config.onArrive).toHaveBeenCalledTimes(1);
+    expect(t.texts()).toContain('You have arrived.');
+
+    t.fix(fixAt(1990));
+    expect(t.config.onArrive).toHaveBeenCalledTimes(1);
+    expect(t.config.onFix).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not arrive when passing near the destination early in the route', async () => {
+    // Destination right next to the start of a 2 km route.
+    const t = setup({ config: { destination: { lat: 0, lon: 0.0001 } } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(10));
+    expect(t.session.getSnapshot().status).toBe('active');
+  });
+
+  it('flags a weak signal and does not navigate on an inaccurate fix', async () => {
+    const t = setup();
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100, 300, { accuracy: 250 }));
+    t.fix(fixAt(110, 300, { accuracy: Number.POSITIVE_INFINITY }));
+    await flush();
+    const snap = t.session.getSnapshot();
+    expect(snap.weakSignal).toBe(true);
+    expect(snap.progress).toBeUndefined();
+    expect(t.deps.planRoutes).not.toHaveBeenCalled();
+    // Alerts still get to see every fix and apply their own filter.
+    expect(t.config.onFix).toHaveBeenCalledTimes(2);
+    t.fix(fixAt(120));
+    expect(t.session.getSnapshot().weakSignal).toBe(false);
+  });
+
+  it('holds the last heading while stopped', async () => {
+    const t = setup();
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100, 0, { heading: 90, speed: 10 }));
+    t.fix(fixAt(101, 0, { heading: 200, speed: 0.2 }));
+    t.fix(fixAt(101, 0, { heading: undefined, speed: 0 }));
+    expect(t.session.getSnapshot().heading).toBe(90);
+  });
+
+  it('speaks guidance, and stays quiet when muted', async () => {
+    const t = setup();
+    t.session.start();
+    await flush();
+    t.fix(fixAt(5));
+    expect(t.texts()).toEqual(['Drive east on First Street.']);
+    expect(t.said[0]).toMatchObject({ priority: 'navigation' });
+
+    const muted = setup({ config: { isMuted: () => true } });
+    muted.session.start();
+    await flush();
+    muted.fix(fixAt(5));
+    muted.fix(fixAt(1975));
+    expect(muted.said).toEqual([]);
+    expect(muted.session.getSnapshot().status).toBe('arrived');
+  });
+
+  it('stop ends tracking and speech, and later fixes do nothing', async () => {
+    const t = setup();
+    t.session.start();
+    await flush();
+    t.session.stop();
+    t.session.stop();
+    expect(t.stopTracking).toHaveBeenCalledTimes(1);
+    expect(t.deps.silence).toHaveBeenCalledTimes(1);
+    expect(t.session.getSnapshot().status).toBe('ended');
+    t.fix(fixAt(100));
+    expect(t.config.onFix).not.toHaveBeenCalled();
+  });
+
+  it('stops tracking even when stop is called before tracking has finished starting', async () => {
+    let finishStart: ((stop: () => void) => void) | undefined;
+    const stopTracking = jest.fn();
+    const t = setup({
+      deps: {
+        startTracking: jest.fn(
+          () =>
+            new Promise<() => void>((r) => {
+              finishStart = r;
+            }),
+        ),
+      },
+    });
+    t.session.start();
+    t.session.stop();
+    expect(stopTracking).not.toHaveBeenCalled();
+    finishStart?.(stopTracking);
+    await flush();
+    expect(stopTracking).toHaveBeenCalledTimes(1);
+    expect(t.session.getSnapshot().status).toBe('ended');
+  });
+
+  it('ignores a reroute that finishes after the trip ended', async () => {
+    let resolve: ((p: PlannedRoutes) => void) | undefined;
+    const t = setup({
+      deps: {
+        planRoutes: jest.fn(
+          () =>
+            new Promise<PlannedRoutes>((r) => {
+              resolve = r;
+            }),
+        ),
+      },
+    });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100, 300));
+    t.fix(fixAt(110, 300));
+    t.session.stop();
+    resolve?.(planOf(eastRoute('late')));
+    await flush();
+    expect(t.config.onReroute).not.toHaveBeenCalled();
+    expect(t.session.getSnapshot().route?.id).toBe('east');
+  });
+
+  it('seeds the snap at the start of the route, so a round trip does not snap to its end', async () => {
+    const out = eastRoute('loop', 1000);
+    // Out and back along the same street: the last point is the first.
+    const loop = { ...out, shape: [...out.shape, out.shape[0]!], distanceMeters: 2000 };
+    loop.maneuvers[1]!.beginShapeIndex = 2;
+    loop.maneuvers[1]!.endShapeIndex = 2;
+    loop.maneuvers[0]!.endShapeIndex = 2;
+    const t = setup({ config: { route: loop } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(5));
+    const snap = t.session.getSnapshot();
+    expect(snap.status).toBe('active');
+    expect(snap.progress?.shapeIndex).toBe(0);
+    expect(snap.progress?.remainingMeters).toBeGreaterThan(1900);
+  });
+
+  it('exposes offRoute, and flags a reroute that could not finish planning around cameras', async () => {
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(async () => ({
+      ...planOf(eastRoute('degraded', 1500, 300 / 111_195)),
+      degraded: true,
+    }));
+    const t = setup({ deps: { planRoutes } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100));
+    expect(t.session.getSnapshot().offRoute).toBe(false);
+    t.fix(fixAt(110, 300));
+    expect(t.session.getSnapshot().offRoute).toBe(false);
+    t.fix(fixAt(120, 300));
+    expect(t.session.getSnapshot().offRoute).toBe(true);
+    await flush();
+    const snap = t.session.getSnapshot();
+    expect(snap.route?.id).toBe('degraded');
+    expect(snap.offRoute).toBe(false);
+    expect(snap.rerouteDegraded).toBe(true);
+    expect(snap.rerouteUnavailable).toBe(false);
+  });
+
+  it('Drive mode tracks position and speed without a route', async () => {
+    const t = setup({ config: { mode: 'drive', route: undefined } });
+    t.session.start();
+    await flush();
+    expect(t.deps.startTracking).toHaveBeenCalledWith(expect.any(Function), { mode: 'drive' });
+    t.fix(fixAt(100, 0, { speed: 13 }));
+    const snap = t.session.getSnapshot();
+    expect(snap).toMatchObject({ status: 'active', mode: 'drive' });
+    expect(snap.fix?.speed).toBe(13);
+    expect(snap.progress).toBeUndefined();
+    expect(t.said).toEqual([]);
+  });
+});

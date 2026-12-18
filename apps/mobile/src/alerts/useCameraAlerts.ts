@@ -1,0 +1,252 @@
+import {
+  createAlertEngine,
+  haversineMeters,
+  type AlertEngine,
+  type AlertEngineOptions,
+  type Camera,
+  type CameraIndex,
+  type Fix,
+} from '@sightroute/core';
+import * as Haptics from 'expo-haptics';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { isUsableFix } from '../nav/fix';
+import type { SpeechLine } from '../nav/speechQueue';
+import { cameraVoiceLine, voice } from '../nav/voice';
+import type { SettingsData } from '../state/settings';
+import { playAlertSound, SOUND_DURATION_MS, type AlertSound } from './sounds';
+
+export type AlertSettings = Pick<
+  SettingsData,
+  'alertTypes' | 'alertDistanceMeters' | 'alertSound' | 'alertVoice' | 'alertHaptics' | 'units'
+>;
+
+/** The camera shown on the alert card, with its live distance. */
+export interface ActiveAlert {
+  camera: Camera;
+  distanceMeters: number;
+}
+
+/** Side effects, injectable for tests. */
+export interface CameraAlertDeps {
+  createEngine(index: CameraIndex, opts: AlertEngineOptions): AlertEngine;
+  playSound(sound: AlertSound): void;
+  say(line: SpeechLine): void;
+  silence(): void;
+  haptic(kind: 'warning' | 'light'): void;
+  now(): number;
+}
+
+const defaultDeps: CameraAlertDeps = {
+  createEngine: createAlertEngine,
+  playSound: playAlertSound,
+  say: (line) => voice.say(line),
+  silence: () => voice.silence(),
+  haptic: (kind) => {
+    const done =
+      kind === 'warning'
+        ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+        : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    done.catch(() => undefined);
+  },
+  now: Date.now,
+};
+
+export interface UseCameraAlertsOptions {
+  /** In-trip mute: silences the chime and the voice. The card and vibration stay. */
+  muted?: boolean;
+  /**
+   * When set, only these cameras alert (route mode: the cameras on the active route). The engine
+   * knows nothing about roads, so without this a camera on a parallel street or an overpass can
+   * alert. Leave undefined or null in Drive mode and while off the route.
+   */
+  onlyCameraIds?: ReadonlySet<string> | null;
+  deps?: Partial<CameraAlertDeps>;
+}
+
+export interface CameraAlerts {
+  /** Feed every location fix here. */
+  handleFix(fix: Fix): void;
+  /** The nearest camera being alerted that the driver hasn't dismissed. */
+  alert: ActiveAlert | null;
+  /** Hides the card for the current camera. */
+  dismiss(): void;
+}
+
+/** A voice line not started within this time of the alert is out of date and dropped. */
+const VOICE_LINE_TTL_MS = 8000;
+/** Gap between the end of the chime and the voice. */
+const AFTER_CHIME_MS = 150;
+/**
+ * Failsafes for the card. Core's engine forgets a camera without a `passed` event when the driver
+ * turns away from it, so the card also goes when the camera is this far beyond the alert
+ * distance, or the driver is clearly moving away from it.
+ */
+const FORGET_MARGIN_METERS = 100;
+const MOVING_AWAY_METERS = 150;
+const HIGH_SPEED_ALERT_METERS = 800;
+
+interface Tracked {
+  camera: Camera;
+  distance: number;
+  closest: number;
+  dismissed: boolean;
+}
+
+function pickActive(tracked: Map<string, Tracked>): ActiveAlert | null {
+  let best: Tracked | null = null;
+  for (const t of tracked.values()) {
+    if (t.dismissed) continue;
+    if (!best || t.distance < best.distance) best = t;
+  }
+  return best ? { camera: best.camera, distanceMeters: best.distance } : null;
+}
+
+/**
+ * On-device camera alerts: wraps core's alert engine and turns its events into a chime, a voice
+ * line, a vibration and the alert card, according to the user's settings.
+ *
+ * - `approach`: chime, then "{Type} camera ahead, {distance}", plus a warning vibration.
+ * - `reminder`: a soft chime and a light vibration.
+ * - `passed`: the card goes away.
+ *
+ * Nothing here touches the network, and with `index` null (camera data not loaded) it does
+ * nothing at all.
+ */
+export function useCameraAlerts(
+  index: CameraIndex | null,
+  settings: AlertSettings,
+  options: UseCameraAlertsOptions = {},
+): CameraAlerts {
+  const muted = options.muted ?? false;
+  const deps = useMemo(() => ({ ...defaultDeps, ...options.deps }), [options.deps]);
+  const createEngine = deps.createEngine;
+
+  const typesKey = settings.alertTypes.join(',');
+  const engine = useMemo(
+    () =>
+      index
+        ? createEngine(index, {
+            types: [...settings.alertTypes],
+            distanceMeters: settings.alertDistanceMeters,
+          })
+        : null,
+    // `typesKey` stands for the array's contents.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [index, createEngine, typesKey, settings.alertDistanceMeters],
+  );
+
+  const tracked = useRef(new Map<string, Tracked>());
+  const [alert, setAlert] = useState<ActiveAlert | null>(null);
+
+  // The fix handler reads the latest settings without being recreated.
+  const onlyCameraIds = options.onlyCameraIds ?? null;
+  const live = useRef({ settings, muted, deps, onlyCameraIds });
+  useEffect(() => {
+    live.current = { settings, muted, deps, onlyCameraIds };
+  });
+
+  const publish = useCallback(() => {
+    const next = pickActive(tracked.current);
+    setAlert((prev) => {
+      if (!next || !prev) return next === prev ? prev : next;
+      const same =
+        prev.camera.id === next.camera.id &&
+        Math.round(prev.distanceMeters) === Math.round(next.distanceMeters);
+      return same ? prev : next;
+    });
+  }, []);
+
+  // A new engine (new data or settings) starts with nothing tracked.
+  useEffect(() => {
+    tracked.current = new Map();
+    publish();
+  }, [engine, publish]);
+
+  // Muting stops a line that is being spoken, not just future ones.
+  useEffect(() => {
+    if (muted) deps.silence();
+  }, [muted, deps]);
+
+  const handleFix = useCallback(
+    (fix: Fix) => {
+      if (!engine || !isUsableFix(fix)) return;
+      const { settings: s, muted: isMuted, deps: d, onlyCameraIds: only } = live.current;
+      const map = tracked.current;
+      const events = engine.update(fix);
+
+      // Live distances for the card, and the failsafe dismissal.
+      const forgetBeyond =
+        Math.max(s.alertDistanceMeters, HIGH_SPEED_ALERT_METERS) + FORGET_MARGIN_METERS;
+      for (const [id, t] of map) {
+        t.distance = haversineMeters(fix, t.camera);
+        t.closest = Math.min(t.closest, t.distance);
+        if (t.distance > forgetBeyond || t.distance > t.closest + MOVING_AWAY_METERS) {
+          map.delete(id);
+        }
+      }
+
+      let approach: Camera | null = null;
+      let reminder = false;
+      for (const event of events) {
+        if (event.kind === 'passed') {
+          map.delete(event.camera.id);
+        } else if (event.kind === 'approach') {
+          // Not on the route being driven: a parallel street or an overpass.
+          if (only && !only.has(event.camera.id)) continue;
+          map.set(event.camera.id, {
+            camera: event.camera,
+            distance: event.distanceMeters,
+            closest: event.distanceMeters,
+            dismissed: false,
+          });
+          // Events arrive nearest first: the nearest new camera is the one announced.
+          approach ??= event.camera;
+        } else if (map.has(event.camera.id)) {
+          reminder = true;
+        }
+      }
+
+      if (approach) {
+        const camera = approach;
+        const playChime = s.alertSound && !isMuted;
+        if (playChime) d.playSound('chime');
+        if (s.alertVoice && !isMuted) {
+          const now = d.now();
+          d.say({
+            priority: 'camera',
+            key: `camera:${camera.id}`,
+            notBefore: playChime ? now + SOUND_DURATION_MS.chime + AFTER_CHIME_MS : undefined,
+            expiresAt: now + VOICE_LINE_TTL_MS,
+            // Passed or forgotten before its turn came: say nothing.
+            isStale: () => !tracked.current.has(camera.id),
+            // Built when spoken, so the distance is the current one.
+            text: () => {
+              const t = tracked.current.get(camera.id);
+              return t
+                ? cameraVoiceLine(camera.type, t.distance, live.current.settings.units)
+                : null;
+            },
+          });
+        }
+        if (s.alertHaptics) d.haptic('warning');
+      } else if (reminder) {
+        if (s.alertSound && !isMuted) d.playSound('soft');
+        if (s.alertHaptics) d.haptic('light');
+      }
+
+      publish();
+    },
+    [engine, publish],
+  );
+
+  const dismiss = useCallback(() => {
+    const current = pickActive(tracked.current);
+    if (!current) return;
+    const t = tracked.current.get(current.camera.id);
+    if (t) t.dismissed = true;
+    publish();
+  }, [publish]);
+
+  return { handleFix, alert, dismiss };
+}

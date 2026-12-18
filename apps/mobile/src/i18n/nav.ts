@@ -1,0 +1,113 @@
+import type { CameraType } from '@sightroute/core';
+
+/**
+ * Strings for navigation, Drive mode and camera alerts (Task 11). Kept apart from `en.ts` so
+ * parallel work doesn't conflict; English is the only language in v0.1.
+ */
+export const navStrings = {
+  /** Singular camera names, as shown on the alert card and spoken. */
+  cameraNames: {
+    alpr: 'License plate camera',
+    speed: 'Speed camera',
+    red_light: 'Red light camera',
+  } satisfies Record<CameraType, string>,
+
+  /** Spoken (and announced to screen readers) when a camera comes up. */
+  cameraAhead: (cameraName: string, distance: string) => `${cameraName} ahead, ${distance}`,
+  /** Spoken guidance ahead of a turn: "In half a mile, turn right onto Main Street." */
+  guidanceIn: (distance: string, instruction: string) => `In ${distance}, ${instruction}`,
+  /** Spoken ahead of the end of the trip: "Your destination is a quarter mile ahead." */
+  destinationAhead: (distance: string) => `Your destination is ${distance} ahead.`,
+  arrivedSpoken: 'You have arrived.',
+
+  alertCard: {
+    ahead: 'ahead',
+    dismissLabel: 'Dismiss camera alert',
+    dismissHint: 'Hides this alert. You are still warned about the next camera.',
+  },
+
+  banner: {
+    then: 'Then',
+    arriving: 'Arriving',
+    starting: 'Finding your location…',
+    continueOn: (street: string) => `Continue on ${street}`,
+    accessibility: (distance: string, instruction: string) => `In ${distance}, ${instruction}`,
+  },
+
+  tripBar: {
+    arrival: 'Arrival',
+    timeLeft: 'Time left',
+    distanceLeft: 'Distance',
+    end: 'End',
+    endTripLabel: 'End trip',
+    endDriveLabel: 'End Drive mode',
+    endHint: 'Stops guidance and location updates',
+  },
+
+  endConfirm: {
+    title: 'End this trip?',
+    driveTitle: 'End Drive mode?',
+    body: 'Guidance, camera alerts and location updates stop.',
+    confirm: 'End trip',
+    driveConfirm: 'End Drive',
+    cancel: 'Keep going',
+  },
+
+  controls: {
+    mute: 'Mute voice and sounds',
+    unmute: 'Unmute voice and sounds',
+    recenter: 'Recenter map',
+  },
+
+  status: {
+    rerouting: 'Rerouting…',
+    rerouteUnavailable: 'Offline — rerouting unavailable',
+    rerouteDegraded: 'Couldn’t finish the Privacy route — using the best route found',
+    camerasLoading: 'Camera data is still loading',
+    camerasUnavailable: 'Camera data unavailable — alerts are off',
+    weakGps: 'Waiting for a clearer GPS signal',
+  },
+
+  drive: {
+    title: 'Drive mode',
+    subtitle: 'Camera alerts are on',
+    speedUnit: { imperial: 'mph', metric: 'km/h' },
+    speedLabel: (speed: string, unit: string) => `Speed ${speed} ${unit}`,
+    nextCamera: 'Next camera',
+    noCameraAhead: 'No cameras ahead nearby',
+    cameraIn: (cameraName: string, distance: string) => `${cameraName} in ${distance}`,
+  },
+
+  turnList: {
+    title: 'Upcoming turns',
+    empty: 'No more turns',
+  },
+
+  arrived: {
+    title: 'You’ve arrived',
+    body: (place: string) => place,
+    done: 'Done',
+  },
+
+  errors: {
+    noRouteTitle: 'No route selected',
+    noRouteBody: 'Pick a destination and a route first.',
+    permissionTitle: 'Location is off',
+    permissionBody:
+      'Sightroute needs your location while you use the app to guide you and warn you about cameras. Your location stays on your phone for alerts.',
+    locationTitle: 'Can’t get your location',
+    locationBody: 'Check that Location Services are on, then try again.',
+    back: 'Back to map',
+    openSettings: 'Open Settings',
+  },
+
+  /** Android foreground-service notification shown while a trip is active. */
+  notification: {
+    navigateTitle: 'Sightroute is guiding your trip',
+    navigateBody: 'Camera alerts are on',
+    driveTitle: 'Camera alerts are on',
+    driveBody: 'Sightroute warns you as you approach a camera',
+  },
+
+  osmAttribution: '© OpenStreetMap contributors',
+} as const;

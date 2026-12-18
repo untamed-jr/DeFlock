@@ -1,0 +1,107 @@
+import { formatDistance, spokenDistance, type CameraType, type Units } from '@sightroute/core';
+import { useEffect, useMemo } from 'react';
+import { AccessibilityInfo, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { cameraIconName, Icon } from '../components/Icon';
+import { navStrings } from '../i18n/nav';
+import { palette } from '../theme/tokens';
+import { useTheme } from '../theme/useTheme';
+import type { ActiveAlert } from './useCameraAlerts';
+
+export interface AlertCardProps {
+  alert: ActiveAlert;
+  units: Units;
+  onDismiss: () => void;
+}
+
+/**
+ * Text and icon color on each camera color. White on amber is unreadable, so speed cameras use
+ * the dark ink; the card's text is all "large text" (bold, 19 pt and up) for WCAG AA.
+ */
+const inkOn: Record<CameraType, string> = {
+  alpr: palette.white,
+  red_light: palette.white,
+  speed: palette.darkBackground,
+};
+
+/** A swipe this far in any direction dismisses the card. */
+const SWIPE_DISMISS_POINTS = 36;
+
+/**
+ * The camera alert: a big card in the camera type's color with its icon, name and a distance
+ * that counts down as the driver approaches. Tap or swipe to dismiss. Screen readers hear the
+ * alert when it appears.
+ */
+export function AlertCard({ alert, units, onDismiss }: AlertCardProps) {
+  const { colors, radius, spacing } = useTheme();
+  const { camera, distanceMeters } = alert;
+  const name = navStrings.cameraNames[camera.type];
+  const ink = inkOn[camera.type];
+
+  // Announce once per camera, with the distance at that moment.
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(
+      navStrings.cameraAhead(name, spokenDistance(distanceMeters, units)),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [camera.id]);
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 8 || Math.abs(g.dy) > 8,
+        onPanResponderRelease: (_e, g) => {
+          if (Math.hypot(g.dx, g.dy) >= SWIPE_DISMISS_POINTS) onDismiss();
+        },
+      }),
+    [onDismiss],
+  );
+
+  return (
+    <View {...pan.panHandlers} testID="alert-card">
+      <Pressable
+        onPress={onDismiss}
+        accessibilityRole="button"
+        accessibilityLabel={`${navStrings.cameraAhead(name, spokenDistance(distanceMeters, units))}. ${navStrings.alertCard.dismissLabel}`}
+        accessibilityHint={navStrings.alertCard.dismissHint}
+        style={({ pressed }) => [
+          styles.card,
+          {
+            backgroundColor: colors.camera[camera.type],
+            borderRadius: radius.md,
+            padding: spacing.sm,
+            gap: spacing.sm,
+            opacity: pressed ? 0.9 : 1,
+          },
+        ]}
+      >
+        <Icon name={cameraIconName[camera.type]} color={ink} size={52} strokeWidth={1.9} />
+        <View style={styles.text}>
+          <Text style={[styles.distance, { color: ink }]} testID="alert-distance">
+            {formatDistance(distanceMeters, units)}
+          </Text>
+          <Text style={[styles.name, { color: ink }]} numberOfLines={2} testID="alert-name">
+            {name} {navStrings.alertCard.ahead}
+          </Text>
+        </View>
+        <Icon name="close" color={ink} size={24} />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 88,
+    shadowColor: '#000000',
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
+  text: { flex: 1 },
+  distance: { fontSize: 36, lineHeight: 42, fontWeight: '800' },
+  name: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
+});

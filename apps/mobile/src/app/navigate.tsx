@@ -1,0 +1,564 @@
+import {
+  formatDistance,
+  formatDuration,
+  type Camera,
+  type CameraIndex,
+  type CameraType,
+  type LatLng,
+} from '@sightroute/core';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  Linking,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { AlertCard } from '../alerts/AlertCard';
+import { nearestCameraAhead, routeCameraIds } from '../alerts/nearest';
+import { prepareAlertAudio, releaseAlertAudio } from '../alerts/sounds';
+import { useCameraAlerts } from '../alerts/useCameraAlerts';
+import { Button } from '../components/Button';
+import { IconButton } from '../components/IconButton';
+import { useCameraIndex } from '../data/useCameraIndex';
+import { navStrings } from '../i18n/nav';
+import { AdaptiveShell } from '../layout/AdaptiveShell';
+import { computeShellLayout } from '../layout/shellLayout';
+import { useLayoutMode } from '../layout/useLayoutMode';
+import { ManeuverBanner } from '../nav/ManeuverBanner';
+import { NavMap } from '../nav/NavMap';
+import { formatArrivalTime, TripBar, type TripStat } from '../nav/TripBar';
+import { TurnList } from '../nav/TurnList';
+import { useNavigation, type Navigation } from '../nav/useNavigation';
+import { useSettings } from '../state/settings';
+import { useTheme } from '../theme/useTheme';
+
+const KEEP_AWAKE_TAG = 'sightroute-trip';
+/** Cameras drawn on the trip map: those within this distance of the driver. */
+const MAP_CAMERA_RADIUS_METERS = 3000;
+/** The camera list is rebuilt when the driver has moved about this far (0.005° ≈ 500 m). */
+const MAP_CAMERA_GRID_DEGREES = 0.005;
+const MAX_MAP_CAMERAS = 400;
+/** How long the note about an unfinished Privacy reroute stays up. */
+const DEGRADED_NOTE_MS = 12_000;
+
+function leave(): void {
+  if (router.canDismiss()) router.dismissTo('/');
+  else router.replace('/');
+}
+
+function formatSpeed(speedMps: number | undefined, units: 'imperial' | 'metric'): string {
+  if (speedMps === undefined || !Number.isFinite(speedMps)) return '--';
+  return String(Math.round(speedMps * (units === 'imperial' ? 2.236936 : 3.6)));
+}
+
+function useNearbyCameras(
+  index: CameraIndex | null,
+  position: LatLng | undefined,
+  types: readonly CameraType[],
+): Camera[] {
+  const cellLat = position ? Math.round(position.lat / MAP_CAMERA_GRID_DEGREES) : null;
+  const cellLon = position ? Math.round(position.lon / MAP_CAMERA_GRID_DEGREES) : null;
+  const typesKey = types.join(',');
+  return useMemo(() => {
+    if (!index || cellLat === null || cellLon === null) return [];
+    const center = {
+      lat: cellLat * MAP_CAMERA_GRID_DEGREES,
+      lon: cellLon * MAP_CAMERA_GRID_DEGREES,
+    };
+    return index
+      .near(center, MAP_CAMERA_RADIUS_METERS)
+      .filter((c) => typesKey.split(',').includes(c.type))
+      .slice(0, MAX_MAP_CAMERAS);
+  }, [index, cellLat, cellLon, typesKey]);
+}
+
+/** Turn-by-turn navigation (`/navigate`) and Drive mode (`/navigate?mode=drive`). */
+export default function NavigateScreen() {
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const mode = params.mode === 'drive' ? 'drive' : 'route';
+  // A different mode is a different trip: start from scratch.
+  return <TripScreen key={mode} mode={mode} />;
+}
+
+function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
+  const theme = useTheme();
+  const { colors, spacing, typography, radius } = theme;
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const layoutMode = useLayoutMode();
+  const arrangement = computeShellLayout(layoutMode, window, true).arrangement;
+  const wide = arrangement !== 'overlay';
+
+  const units = useSettings((s) => s.units);
+  const alertTypes = useSettings((s) => s.alertTypes);
+  const alertDistanceMeters = useSettings((s) => s.alertDistanceMeters);
+  const alertSound = useSettings((s) => s.alertSound);
+  const alertVoice = useSettings((s) => s.alertVoice);
+  const alertHaptics = useSettings((s) => s.alertHaptics);
+  const keepAwake = useSettings((s) => s.keepAwake);
+
+  const { index, status: cameraStatus } = useCameraIndex();
+  const [muted, setMuted] = useState(false);
+  const [following, setFollowing] = useState(true);
+  const [barHeight, setBarHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
+
+  const alertSettings = useMemo(
+    () => ({ alertTypes, alertDistanceMeters, alertSound, alertVoice, alertHaptics, units }),
+    [alertTypes, alertDistanceMeters, alertSound, alertVoice, alertHaptics, units],
+  );
+  // Route mode: only cameras on the route alert (set below, once the route is known).
+  const [onlyCameraIds, setOnlyCameraIds] = useState<ReadonlySet<string> | null>(null);
+  const alerts = useCameraAlerts(index, alertSettings, { muted, onlyCameraIds });
+  const nav = useNavigation({ mode, index, muted, onFix: alerts.handleFix });
+
+  // Recomputed once per route or reroute. Off the route (and in Drive mode) every camera ahead
+  // alerts, because the route line no longer says which road the driver is on.
+  const navRoute = nav.route;
+  const offRoute = nav.offRoute;
+  useEffect(() => {
+    setOnlyCameraIds(
+      mode === 'route' && navRoute && index && !offRoute
+        ? routeCameraIds(navRoute, index, alertTypes)
+        : null,
+    );
+  }, [mode, navRoute, index, offRoute, alertTypes]);
+
+  // The "couldn't finish" note after a reroute is shown briefly, not for the rest of the trip.
+  const [showDegraded, setShowDegraded] = useState(false);
+  useEffect(() => {
+    if (!nav.rerouteDegraded) return undefined;
+    setShowDegraded(true);
+    const timer = setTimeout(() => setShowDegraded(false), DEGRADED_NOTE_MS);
+    return () => {
+      clearTimeout(timer);
+      setShowDegraded(false);
+    };
+  }, [nav.rerouteDegraded, navRoute]);
+  const tripRunning = nav.status === 'starting' || nav.status === 'active';
+
+  // Audio session for the trip, released when it ends.
+  useEffect(() => {
+    void prepareAlertAudio();
+    return releaseAlertAudio;
+  }, []);
+
+  // Keep the screen on while a trip is running, if the user wants that.
+  useEffect(() => {
+    if (!keepAwake || !tripRunning) return undefined;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => undefined);
+    return () => {
+      deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => undefined);
+    };
+  }, [keepAwake, tripRunning]);
+
+  // Ended by the user: back to the map.
+  useEffect(() => {
+    if (nav.status === 'ended') leave();
+  }, [nav.status]);
+
+  const confirmEnd = useCallback(() => {
+    const c = navStrings.endConfirm;
+    Alert.alert(mode === 'drive' ? c.driveTitle : c.title, c.body, [
+      { text: c.cancel, style: 'cancel' },
+      {
+        text: mode === 'drive' ? c.driveConfirm : c.confirm,
+        style: 'destructive',
+        onPress: nav.end,
+      },
+    ]);
+  }, [mode, nav.end]);
+
+  const onUserPan = useCallback(() => setFollowing(false), []);
+  const onTopLayout = useCallback(
+    (e: LayoutChangeEvent) => setTopHeight(Math.round(e.nativeEvent.layout.height)),
+    [],
+  );
+  const onBarLayout = useCallback(
+    (e: LayoutChangeEvent) => setBarHeight(Math.round(e.nativeEvent.layout.height)),
+    [],
+  );
+
+  const position = nav.progress?.snapped ?? nav.fix;
+  const mapCameras = useNearbyCameras(index, position, alertTypes);
+  const nextCamera = useMemo(
+    () =>
+      mode === 'drive' && index && nav.fix
+        ? nearestCameraAhead(index, nav.fix, nav.heading, alertTypes)
+        : null,
+    [mode, index, nav.fix, nav.heading, alertTypes],
+  );
+
+  if (nav.status === 'error') {
+    return <TripError error={nav.error ?? 'unavailable'} />;
+  }
+
+  const maneuver =
+    nav.route && nav.progress && nav.progress.maneuverIndex >= 0
+      ? nav.route.maneuvers[nav.progress.maneuverIndex]
+      : undefined;
+  const nextManeuver =
+    nav.route && nav.progress && nav.progress.maneuverIndex >= 0
+      ? nav.route.maneuvers[nav.progress.maneuverIndex + 1]
+      : undefined;
+
+  const statusText = nav.rerouting
+    ? navStrings.status.rerouting
+    : nav.rerouteUnavailable
+      ? navStrings.status.rerouteUnavailable
+      : showDegraded
+        ? navStrings.status.rerouteDegraded
+        : cameraStatus === 'error'
+          ? navStrings.status.camerasUnavailable
+          : !index
+            ? navStrings.status.camerasLoading
+            : nav.weakSignal
+              ? navStrings.status.weakGps
+              : null;
+
+  const stats = tripStats(mode, nav, units, nextCamera);
+  // In the overlay arrangement the trip bar covers the bottom of the map.
+  const mapBottomCover = wide ? insets.bottom : barHeight;
+
+  const map = (
+    <View style={styles.fill}>
+      <NavMap
+        scheme={theme.scheme}
+        route={nav.route}
+        position={position}
+        heading={nav.heading}
+        speedMps={nav.fix?.speed}
+        cameras={mapCameras}
+        highlightedCameraId={alerts.alert?.camera.id}
+        following={following}
+        onUserPan={onUserPan}
+        padding={{ top: topHeight + insets.top, bottom: mapBottomCover }}
+      />
+
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.top,
+          {
+            paddingTop: (arrangement === 'stacked' ? 0 : insets.top) + spacing.xs,
+            paddingLeft: Math.max(insets.left, spacing.xs),
+            paddingRight: Math.max(insets.right, spacing.xs),
+            gap: spacing.xs,
+          },
+        ]}
+      >
+        <View onLayout={onTopLayout} pointerEvents="box-none" style={{ gap: spacing.xs }}>
+          {mode === 'route' ? (
+            <ManeuverBanner
+              maneuver={maneuver}
+              next={nextManeuver}
+              distanceMeters={nav.progress?.distanceToManeuverMeters}
+              units={units}
+            />
+          ) : (
+            <View
+              style={[
+                styles.driveHeader,
+                {
+                  backgroundColor: colors.surface,
+                  borderRadius: radius.md,
+                  padding: spacing.sm,
+                },
+              ]}
+              accessible
+              accessibilityRole="header"
+              testID="drive-header"
+            >
+              <Text style={[typography.heading, { color: colors.text }]}>
+                {navStrings.drive.title}
+              </Text>
+              <Text style={[typography.body, { color: colors.textSecondary }]}>
+                {navStrings.drive.subtitle}
+              </Text>
+            </View>
+          )}
+          {statusText ? (
+            <View
+              style={[
+                styles.status,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.pill,
+                  paddingHorizontal: spacing.sm,
+                  paddingVertical: spacing.xxs,
+                },
+              ]}
+              accessibilityLiveRegion="polite"
+              testID="trip-status"
+            >
+              <Text style={[typography.caption, { color: colors.text }]}>{statusText}</Text>
+            </View>
+          ) : null}
+        </View>
+        {alerts.alert ? (
+          <AlertCard alert={alerts.alert} units={units} onDismiss={alerts.dismiss} />
+        ) : null}
+      </View>
+
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.controls,
+          {
+            right: Math.max(insets.right, spacing.sm),
+            bottom: mapBottomCover + spacing.sm,
+            gap: spacing.xs,
+          },
+        ]}
+      >
+        <IconButton
+          icon={muted ? 'volume-off' : 'volume'}
+          variant="floating"
+          size={56}
+          selected={muted}
+          accessibilityLabel={muted ? navStrings.controls.unmute : navStrings.controls.mute}
+          onPress={() => setMuted((m) => !m)}
+          testID="mute-button"
+        />
+        {!following ? (
+          <IconButton
+            icon="locate"
+            variant="accent"
+            size={56}
+            accessibilityLabel={navStrings.controls.recenter}
+            onPress={() => setFollowing(true)}
+            testID="recenter-button"
+          />
+        ) : null}
+      </View>
+
+      <Text
+        style={[
+          styles.attribution,
+          typography.caption,
+          {
+            color: colors.text,
+            backgroundColor: colors.surface,
+            left: Math.max(insets.left, spacing.xs) + 36,
+            bottom: mapBottomCover + spacing.xs,
+          },
+        ]}
+      >
+        {navStrings.osmAttribution}
+      </Text>
+    </View>
+  );
+
+  const bar = (
+    <TripBar
+      stats={stats}
+      onEnd={confirmEnd}
+      endLabel={
+        mode === 'drive' ? navStrings.tripBar.endDriveLabel : navStrings.tripBar.endTripLabel
+      }
+      bottomInset={insets.bottom}
+    />
+  );
+
+  const panel = wide ? (
+    <View
+      style={[
+        styles.fill,
+        {
+          backgroundColor: colors.background,
+          paddingTop: (arrangement === 'stacked' ? 0 : insets.top) + spacing.sm,
+        },
+      ]}
+      testID="trip-panel"
+    >
+      {nav.route ? (
+        <TurnList route={nav.route} progress={nav.progress} units={units} />
+      ) : (
+        <View style={[styles.fill, { padding: spacing.sm, gap: spacing.xs }]}>
+          <Text style={[typography.heading, { color: colors.text }]}>{navStrings.drive.title}</Text>
+          <Text style={[typography.body, { color: colors.textSecondary }]}>
+            {nextCamera
+              ? navStrings.drive.cameraIn(
+                  navStrings.cameraNames[nextCamera.camera.type],
+                  formatDistance(nextCamera.distanceMeters, units),
+                )
+              : navStrings.drive.noCameraAhead}
+          </Text>
+        </View>
+      )}
+      {bar}
+    </View>
+  ) : (
+    <View onLayout={onBarLayout}>{bar}</View>
+  );
+
+  return (
+    <View style={[styles.fill, { backgroundColor: colors.background }]} testID="navigate-screen">
+      <AdaptiveShell map={map} panel={panel} />
+      {nav.status === 'arrived' ? (
+        <View style={[styles.scrim, { backgroundColor: colors.overlay }]}>
+          <View
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: colors.surface,
+                borderTopLeftRadius: radius.md,
+                borderTopRightRadius: radius.md,
+                padding: spacing.md,
+                paddingBottom: spacing.md + insets.bottom,
+                gap: spacing.sm,
+              },
+            ]}
+            accessibilityViewIsModal
+            testID="arrived-sheet"
+          >
+            <Text accessibilityRole="header" style={[typography.title, { color: colors.text }]}>
+              {navStrings.arrived.title}
+            </Text>
+            {nav.destination ? (
+              <Text style={[typography.body, { color: colors.textSecondary }]}>
+                {navStrings.arrived.body(nav.destination.name)}
+              </Text>
+            ) : null}
+            <Button label={navStrings.arrived.done} onPress={leave} testID="arrived-done" />
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function tripStats(
+  mode: 'route' | 'drive',
+  nav: Navigation,
+  units: 'imperial' | 'metric',
+  nextCamera: { camera: Camera; distanceMeters: number } | null,
+): TripStat[] {
+  const t = navStrings.tripBar;
+  const d = navStrings.drive;
+  if (mode === 'drive') {
+    const speed = formatSpeed(nav.fix?.speed, units);
+    const unit = d.speedUnit[units];
+    return [
+      {
+        label: unit,
+        value: speed,
+        accessibilityLabel: d.speedLabel(speed, unit),
+        testID: 'drive-speed',
+      },
+      {
+        label: d.nextCamera,
+        value: nextCamera ? formatDistance(nextCamera.distanceMeters, units) : '—',
+        accessibilityLabel: nextCamera
+          ? d.cameraIn(
+              navStrings.cameraNames[nextCamera.camera.type],
+              formatDistance(nextCamera.distanceMeters, units),
+            )
+          : d.noCameraAhead,
+        testID: 'drive-next-camera',
+      },
+    ];
+  }
+  const remainingSeconds = nav.progress?.remainingSeconds ?? nav.route?.durationSeconds ?? 0;
+  const remainingMeters = nav.progress?.remainingMeters ?? nav.route?.distanceMeters ?? 0;
+  return [
+    {
+      label: t.arrival,
+      value: formatArrivalTime(Date.now(), remainingSeconds),
+      testID: 'trip-eta',
+    },
+    { label: t.timeLeft, value: formatDuration(remainingSeconds), testID: 'trip-time-left' },
+    {
+      label: t.distanceLeft,
+      value: formatDistance(remainingMeters, units),
+      testID: 'trip-distance-left',
+    },
+  ];
+}
+
+function TripError({ error }: { error: 'permission' | 'unavailable' | 'no_route' }) {
+  const { colors, spacing, typography } = useTheme();
+  const insets = useSafeAreaInsets();
+  const e = navStrings.errors;
+  const title =
+    error === 'permission'
+      ? e.permissionTitle
+      : error === 'no_route'
+        ? e.noRouteTitle
+        : e.locationTitle;
+  const body =
+    error === 'permission'
+      ? e.permissionBody
+      : error === 'no_route'
+        ? e.noRouteBody
+        : e.locationBody;
+  return (
+    <View
+      style={[
+        styles.fill,
+        styles.error,
+        {
+          backgroundColor: colors.background,
+          padding: spacing.md,
+          paddingTop: insets.top + spacing.md,
+          paddingBottom: insets.bottom + spacing.md,
+          gap: spacing.sm,
+        },
+      ]}
+      testID="trip-error"
+    >
+      <Text accessibilityRole="header" style={[typography.title, { color: colors.text }]}>
+        {title}
+      </Text>
+      <Text style={[typography.body, { color: colors.textSecondary }]}>{body}</Text>
+      {error === 'permission' ? (
+        <Button
+          label={e.openSettings}
+          onPress={() => {
+            Linking.openSettings().catch(() => undefined);
+          }}
+        />
+      ) : null}
+      <Button label={e.back} variant="secondary" onPress={leave} testID="trip-error-back" />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  top: { position: 'absolute', top: 0, left: 0, right: 0 },
+  driveHeader: {
+    shadowColor: '#000000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  status: { alignSelf: 'center', borderWidth: StyleSheet.hairlineWidth },
+  controls: { position: 'absolute', alignItems: 'center' },
+  attribution: {
+    position: 'absolute',
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    overflow: 'hidden',
+    opacity: 0.85,
+  },
+  scrim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'flex-end',
+  },
+  sheet: {},
+  error: { justifyContent: 'center' },
+});

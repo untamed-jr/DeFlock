@@ -1,0 +1,336 @@
+import {
+  createOffRouteDetector,
+  haversineMeters,
+  planRoutes as corePlanRoutes,
+  snapToRoute,
+  type CameraIndex,
+  type CameraType,
+  type Fix,
+  type LatLng,
+  type PlannedRoutes,
+  type Route,
+  type RouteProgress,
+  type RouteProvider,
+  type Units,
+} from '@sightroute/core';
+
+import { navStrings } from '../i18n/nav';
+import { isUsableFix } from './fix';
+import { createGuidanceAnnouncer } from './guidance';
+import {
+  TripTrackingError,
+  type TripMode,
+  type TripTrackingErrorReason,
+  type TripTrackingOptions,
+} from './locationTask';
+import type { SpeechLine } from './speechQueue';
+
+/** Arrive when this close to the destination. */
+export const ARRIVAL_RADIUS_METERS = 30;
+/**
+ * ...and only on the last stretch of the route, so a route that passes the destination early
+ * (a loop, a divided road) doesn't end the trip on the way past.
+ */
+const ARRIVAL_MAX_REMAINING_METERS = 200;
+/** At most one reroute attempt in this time, however long the driver stays off the route. */
+export const REROUTE_MIN_INTERVAL_MS = 10_000;
+/** Below this speed (m/s) a reported course is noise, so the last good one is kept. */
+const MIN_COURSE_SPEED_MPS = 1;
+/** A guidance line not started within this time is out of date. */
+const GUIDANCE_TTL_MS = 12_000;
+
+export type NavStatus = 'starting' | 'active' | 'arrived' | 'ended' | 'error';
+export type NavError = TripTrackingErrorReason | 'no_route';
+
+export interface NavSnapshot {
+  mode: 'route' | 'drive';
+  status: NavStatus;
+  error?: NavError;
+  /** The route being followed (route mode). Changes after a reroute. */
+  route?: Route;
+  /** Progress along `route` at the last usable fix. */
+  progress?: RouteProgress;
+  /** The last usable fix. */
+  fix?: Fix;
+  /** Last known course over ground, degrees from north. Held while stopped. */
+  heading?: number;
+  /** True while the latest fix was too inaccurate to use. */
+  weakSignal: boolean;
+  rerouting: boolean;
+  /** Off route and a reroute could not be made (offline, relay down, camera data missing). */
+  rerouteUnavailable: boolean;
+  /** The last reroute could not finish planning around cameras; the best route found is used. */
+  rerouteDegraded: boolean;
+  /** True while the driver is off the route (2 consecutive fixes beyond the threshold). */
+  offRoute: boolean;
+}
+
+export interface NavDeps {
+  startTracking(onFix: (fix: Fix) => void, options?: TripTrackingOptions): Promise<() => void>;
+  planRoutes: typeof corePlanRoutes;
+  /** May throw when the relay client can't be built. */
+  getRelayClient(): RouteProvider;
+  now(): number;
+  say(line: SpeechLine): void;
+  silence(): void;
+}
+
+export interface NavConfig {
+  mode: 'route' | 'drive';
+  /** Required in route mode. */
+  route?: Route;
+  /** Where the trip ends; defaults to the end of the route. */
+  destination?: LatLng;
+  /** Whether the plan was made with Privacy route on; reroutes keep the same choice. */
+  privacy: boolean;
+  getIndex(): CameraIndex | null;
+  getAvoidTypes(): CameraType[];
+  getUnits(): Units;
+  /** True silences voice guidance. */
+  isMuted(): boolean;
+  /** Called with every fix, usable or not, before navigation handles it (camera alerts). */
+  onFix?(fix: Fix): void;
+  onReroute?(planned: PlannedRoutes): void;
+  onArrive?(): void;
+}
+
+export interface NavigationSession {
+  start(): void;
+  /** Stops location tracking and speech. Safe to call at any time and more than once. */
+  stop(): void;
+  getSnapshot(): NavSnapshot;
+  subscribe(listener: () => void): () => void;
+}
+
+/**
+ * One navigation or Drive session: owns location tracking for its lifetime and turns fixes into
+ * progress, voice guidance, off-route rerouting and arrival.
+ *
+ * Tracking can never outlive the session: `stop()` before tracking has finished starting stops
+ * it the moment it does, and arrival stops it too.
+ */
+export function createNavigationSession(config: NavConfig, deps: NavDeps): NavigationSession {
+  const tripMode: TripMode = config.mode === 'drive' ? 'drive' : 'navigate';
+  let snapshot: NavSnapshot = {
+    mode: config.mode,
+    status: 'starting',
+    route: config.route,
+    weakSignal: false,
+    rerouting: false,
+    rerouteUnavailable: false,
+    rerouteDegraded: false,
+    offRoute: false,
+  };
+  const listeners = new Set<() => void>();
+  let started = false;
+  let stopped = false;
+  let stopTracking: (() => void) | null = null;
+
+  let route = config.route;
+  // Always hinted, from the start of the route: without a hint a round trip can snap to its end.
+  let hint = 0;
+  let offRoute = createOffRouteDetector();
+  const announcer = createGuidanceAnnouncer();
+  let lastRerouteAt = Number.NEGATIVE_INFINITY;
+  let rerouteAbort: AbortController | null = null;
+  let currentManeuver = -1;
+
+  const update = (patch: Partial<NavSnapshot>): void => {
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of [...listeners]) listener();
+  };
+
+  const endTracking = (): void => {
+    const stop = stopTracking;
+    stopTracking = null;
+    stop?.();
+  };
+
+  const useRoute = (next: Route): void => {
+    route = next;
+    hint = 0;
+    offRoute = createOffRouteDetector();
+    announcer.reset();
+    currentManeuver = -1;
+  };
+
+  const reroute = (from: Fix, destination: LatLng): void => {
+    if (rerouteAbort) return;
+    const now = deps.now();
+    if (now - lastRerouteAt < REROUTE_MIN_INTERVAL_MS) return;
+    lastRerouteAt = now;
+
+    const index = config.getIndex();
+    if (!index) {
+      // Without camera data a route can't be scored; keep the one we have.
+      update({ rerouteUnavailable: true });
+      return;
+    }
+    const abort = new AbortController();
+    rerouteAbort = abort;
+    update({ rerouting: true });
+
+    (async () => {
+      const planned = await deps.planRoutes(
+        deps.getRelayClient(),
+        {
+          origin: { lat: from.lat, lon: from.lon },
+          destination: { lat: destination.lat, lon: destination.lon },
+          units: config.getUnits(),
+        },
+        index,
+        { privacy: config.privacy, avoidTypes: config.getAvoidTypes(), signal: abort.signal },
+      );
+      const next = planned.routes.find((r) => r.id === planned.recommendedId) ?? planned.routes[0];
+      if (!next || next.shape.length === 0) throw new Error('No route in plan');
+      return { planned, next };
+    })()
+      .then(({ planned, next }) => {
+        if (stopped || abort.signal.aborted) return;
+        rerouteAbort = null;
+        useRoute(next);
+        update({
+          route: next,
+          progress: undefined,
+          rerouting: false,
+          rerouteUnavailable: false,
+          rerouteDegraded: planned.degraded === true,
+          offRoute: false,
+        });
+        config.onReroute?.(planned);
+      })
+      .catch(() => {
+        if (stopped || abort.signal.aborted) return;
+        rerouteAbort = null;
+        // Relay down or offline: stay on the old route and say so quietly.
+        update({ rerouting: false, rerouteUnavailable: true });
+      });
+  };
+
+  const arrive = (): void => {
+    endTracking();
+    update({ status: 'arrived', rerouting: false, rerouteUnavailable: false });
+    if (!config.isMuted()) {
+      deps.say({
+        priority: 'navigation',
+        key: 'arrived',
+        text: navStrings.arrivedSpoken,
+        expiresAt: deps.now() + GUIDANCE_TTL_MS,
+      });
+    }
+    config.onArrive?.();
+  };
+
+  const handleFix = (fix: Fix): void => {
+    if (stopped || snapshot.status !== 'active') return;
+    config.onFix?.(fix);
+    if (!isUsableFix(fix)) {
+      if (!snapshot.weakSignal) update({ weakSignal: true });
+      return;
+    }
+
+    let heading = snapshot.heading;
+    if (
+      fix.heading !== undefined &&
+      (fix.speed === undefined || fix.speed >= MIN_COURSE_SPEED_MPS)
+    ) {
+      heading = fix.heading;
+    }
+
+    if (config.mode === 'drive' || !route) {
+      update({ fix, heading, weakSignal: false });
+      return;
+    }
+
+    const progress = snapToRoute(route, fix, hint);
+    hint = progress.shapeIndex;
+    currentManeuver = progress.maneuverIndex;
+
+    const routeEnd = route.shape[route.shape.length - 1];
+    const destination = config.destination ?? routeEnd;
+    const nearEnd =
+      (routeEnd !== undefined && haversineMeters(fix, routeEnd) <= ARRIVAL_RADIUS_METERS) ||
+      (destination !== undefined && haversineMeters(fix, destination) <= ARRIVAL_RADIUS_METERS);
+    if (nearEnd && progress.remainingMeters <= ARRIVAL_MAX_REMAINING_METERS) {
+      update({ fix, heading, progress, weakSignal: false });
+      arrive();
+      return;
+    }
+
+    const isOff = offRoute(progress, fix.accuracy);
+    update({
+      fix,
+      heading,
+      progress,
+      weakSignal: false,
+      offRoute: isOff,
+      // Back on the route: the notice has done its job.
+      rerouteUnavailable: isOff ? snapshot.rerouteUnavailable : false,
+    });
+    if (isOff) {
+      if (destination) reroute(fix, destination);
+      return;
+    }
+
+    const line = announcer.next(route, progress, fix.speed, config.getUnits());
+    if (line && !config.isMuted()) {
+      const forRoute = route;
+      deps.say({
+        priority: 'navigation',
+        key: 'guidance',
+        text: line.text,
+        expiresAt: deps.now() + GUIDANCE_TTL_MS,
+        // The turn was made, or the route changed, before this could be said.
+        isStale: () =>
+          route !== forRoute || (line.maneuverIndex > 0 && currentManeuver > line.maneuverIndex),
+      });
+    }
+  };
+
+  return {
+    start() {
+      if (started || stopped) return;
+      started = true;
+      if (config.mode === 'route' && (!route || route.shape.length === 0)) {
+        update({ status: 'error', error: 'no_route' });
+        return;
+      }
+      deps
+        .startTracking(handleFix, { mode: tripMode })
+        .then((stop) => {
+          if (stopped) {
+            // Ended while tracking was still starting: stop it right away.
+            stop();
+            return;
+          }
+          stopTracking = stop;
+          update({ status: 'active' });
+        })
+        .catch((error: unknown) => {
+          if (stopped) return;
+          update({
+            status: 'error',
+            error: error instanceof TripTrackingError ? error.reason : 'unavailable',
+          });
+        });
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      rerouteAbort?.abort();
+      rerouteAbort = null;
+      endTracking();
+      deps.silence();
+      if (snapshot.status === 'starting' || snapshot.status === 'active') {
+        update({ status: 'ended', rerouting: false });
+      }
+    },
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
