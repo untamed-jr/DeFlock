@@ -4,5 +4,5 @@
   "private": true,
   "description": "Local Expo module: foldable posture and hinge rect (Jetpack WindowManager on Android, UIKit hinge and reserved regions on iOS 27.1).",
   "main": "index.ts",
-  "license": "MIT"
+  "license": "Apache-2.0"
 }

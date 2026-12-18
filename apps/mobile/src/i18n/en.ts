@@ -130,7 +130,7 @@ export const en = {
       data: 'Map and camera data',
       links: 'Links',
     },
-    license: 'Sightroute is open source under the MIT License.',
+    license: 'Sightroute is open source under the Apache License 2.0. Created by untamed-jr.',
     sourceCode: 'Source code',
     osmAttribution: '© OpenStreetMap contributors',
     osmBody:

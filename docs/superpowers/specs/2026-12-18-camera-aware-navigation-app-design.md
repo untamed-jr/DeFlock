@@ -46,7 +46,7 @@ Store positioning is **privacy and awareness**, not evading police or enforcemen
   - Store copy, screenshots, icon and feature graphic.
   - TestFlight and the Play closed track first.
 - **G7 Open source, done properly.**
-  - Public repo with a README (logo and badges), MIT licence and OSM/ODbL attribution.
+  - Public repo with a README (logo and badges), Apache-2.0 licence with a NOTICE crediting untamed-jr, and OSM/ODbL attribution.
   - CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue and PR templates.
   - CI covering lint, typecheck, tests and the format check.
   - Conventional Commits, a CHANGELOG and GitHub Releases.
@@ -93,7 +93,7 @@ Store positioning is **privacy and awareness**, not evading police or enforcemen
   - iOS: background location mode, active only during a drive or navigation session, with the system indicator.
   - Android: a foreground service with a persistent notification during sessions.
 - **Licence and tooling:**
-  - MIT for code; ODbL for data.
+  - Apache-2.0 for code; ODbL for data.
   - Prettier and ESLint; Node 22.
   - npm workspaces monorepo.
 - **Versioning (owner's rule):**

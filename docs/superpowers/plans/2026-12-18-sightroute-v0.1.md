@@ -71,7 +71,7 @@
 
 ```
 package.json, package-lock.json, .nvmrc, .editorconfig, .prettierrc.json, .prettierignore,
-eslint.config.mjs, tsconfig.base.json, LICENSE (MIT), NOTICE.md (ODbL/OSM), README.md, CHANGELOG.md,
+eslint.config.mjs, tsconfig.base.json, LICENSE (Apache-2.0), NOTICE (credit + ODbL/OSM), README.md, CHANGELOG.md,
 CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, release-please-config.json, .release-please-manifest.json
 .github/workflows/{ci,pages,camera-data,release-please,relay-deploy,eas-build}.yml,
 .github/ISSUE_TEMPLATE/*, .github/pull_request_template.md, .github/dependabot.yml

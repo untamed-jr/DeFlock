@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Builds the Sightroute camera dataset from OpenStreetMap (ODbL).",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "build": "tsx src/cli.ts",
