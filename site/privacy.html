@@ -56,9 +56,8 @@
           &ldquo;Service&rdquo;) handle information. Sightroute is a free navigation app that shows
           license plate readers, speed cameras and red-light cameras, alerts you as you approach
           them, and can plan routes around plate readers. &ldquo;We&rdquo;, &ldquo;us&rdquo; and
-          &ldquo;our&rdquo; mean the Sightroute project and its operator,
-          <!-- TODO(owner): legal entity name (the owner's LLC) and mailing address. -->
-          the owner&rsquo;s company.
+          &ldquo;our&rdquo; mean the Sightroute project and its operator.
+          <!-- TODO(owner): name the legal entity (the owner's LLC) and give a mailing address. -->
         </p>
 
         <div class="summary" role="note" aria-label="Summary">
@@ -98,7 +97,7 @@
           Like any map app, Sightroute has to send some requests over the internet. This is every
           kind of request the app makes. All of them use encrypted connections (HTTPS).
         </p>
-        <div class="table-scroll">
+        <div class="table-scroll stack-table">
           <table>
             <caption class="visually-hidden">
               What leaves your phone, when, where it goes and what the recipient sees
@@ -112,45 +111,56 @@
             </thead>
             <tbody>
               <tr>
-                <td>
+                <td data-label="What is sent">
                   Route start, destination and any stops, as coordinates. The start is normally your
                   current location. A Privacy route also sends the positions of the public cameras
                   to steer around.
                 </td>
-                <td>When you preview a route, start navigation or are rerouted</td>
-                <td>
+                <td data-label="When">
+                  When you preview a route, start navigation or are rerouted
+                </td>
+                <td data-label="Who receives it">
                   Our relay, then <strong>Stadia Maps</strong>, which calculates the route. Stadia
                   sees the coordinates but not your IP address.
                 </td>
               </tr>
               <tr>
-                <td>
+                <td data-label="What is sent">
                   Search text you type, plus the center of the map rounded to about 1&nbsp;km
                   (0.01&deg;) so nearby places rank first
                 </td>
-                <td>While you search</td>
-                <td>Our relay, then <strong>Stadia Maps</strong>, which finds matching places.</td>
-              </tr>
-              <tr>
-                <td>The coordinates of a point you tap on the map</td>
-                <td>Only when you tap a point to see its address</td>
-                <td>Our relay, then <strong>Stadia Maps</strong>, which looks up the address.</td>
-              </tr>
-              <tr>
-                <td>Requests for the map images (tiles) of the area on screen</td>
-                <td>Whenever the map is shown</td>
-                <td>
-                  <strong>OpenFreeMap</strong>, directly. It sees your IP address and which map
-                  tiles you load, which shows the areas you look at.
+                <td data-label="When">While you search</td>
+                <td data-label="Who receives it">
+                  Our relay, then <strong>Stadia Maps</strong>, which finds matching places.
                 </td>
               </tr>
               <tr>
-                <td>
+                <td data-label="What is sent">The coordinates of a point you tap on the map</td>
+                <td data-label="When">Only when you tap a point to see its address</td>
+                <td data-label="Who receives it">
+                  Our relay, then <strong>Stadia Maps</strong>, which looks up the address.
+                </td>
+              </tr>
+              <tr>
+                <td data-label="What is sent">
+                  Requests for the map images (tiles) of the area on screen
+                </td>
+                <td data-label="When">Whenever the map is shown</td>
+                <td data-label="Who receives it">
+                  <strong>OpenFreeMap</strong>, directly. It sees your IP address and which map
+                  tiles you load, which shows the areas you look at. While the map follows you
+                  during a drive, that includes roughly where you are.
+                </td>
+              </tr>
+              <tr>
+                <td data-label="What is sent">
                   A request for the camera list. It is one nationwide file, the same for everyone,
                   so it reveals nothing about where you are.
                 </td>
-                <td>On first launch and when the app checks for updates</td>
-                <td><strong>GitHub Pages</strong>, directly. It sees your IP address.</td>
+                <td data-label="When">On first launch and when the app checks for updates</td>
+                <td data-label="Who receives it">
+                  <strong>GitHub Pages</strong>, directly. It sees your IP address.
+                </td>
               </tr>
             </tbody>
           </table>
@@ -282,7 +292,8 @@
           </li>
           <li>
             <strong>Search and routing.</strong> If you don&rsquo;t search or plan routes, nothing
-            about your trips leaves your phone. Alerts still work while you drive.
+            goes through our relay to Stadia Maps. Alerts still work while you drive. The map still
+            loads tiles from OpenFreeMap for the area on screen.
           </li>
           <li>
             <strong>Saved data.</strong> Clear recent searches and favorites in Settings, or
