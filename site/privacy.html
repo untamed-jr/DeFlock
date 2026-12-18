@@ -121,7 +121,7 @@
                 </td>
                 <td data-label="Who receives it">
                   Our relay, then <strong>Stadia Maps</strong>, which calculates the route. Stadia
-                  sees the coordinates but not your IP address.
+                  sees the coordinates (which are the trip itself) but not your IP address.
                 </td>
               </tr>
               <tr>
@@ -131,7 +131,8 @@
                 </td>
                 <td data-label="When">While you search</td>
                 <td data-label="Who receives it">
-                  Our relay, then <strong>Stadia Maps</strong>, which finds matching places.
+                  Our relay, then <strong>Stadia Maps</strong>, which finds matching places. Stadia
+                  sees the text and the rounded map center.
                 </td>
               </tr>
               <tr>
@@ -169,18 +170,20 @@
         <h3 id="relay">Our relay</h3>
         <p>
           Routing and search requests go through a small relay we run on Cloudflare Workers. It
-          exists so that Stadia Maps never sees your IP address and so the routing key stays out of
-          the app. The relay:
+          exists so that Stadia Maps does not see your IP address (it sees Cloudflare&rsquo;s
+          instead) and so the routing key stays out of the app. Stadia Maps still receives the route
+          points and search text, though not who sent them. The relay:
         </p>
         <ul>
           <li>
-            builds a fresh request containing only what is needed for the route or search. Your IP
-            address, device details and every other header are dropped;
+            builds a fresh request containing only what is needed for the route or search, plus our
+            routing key. Your IP address, device details and every other header are dropped;
           </li>
           <li>stores nothing and keeps no logs (logging and analytics are switched off);</li>
           <li>
-            uses your IP address briefly, in memory only, to limit how many requests one connection
-            can make, so the free service stays available.
+            turns your IP address into a one-way hash and keeps that, in memory only, for about a
+            minute to limit how many requests one connection can make, so the free service stays
+            available. A hash is pseudonymous, not anonymous, and it is never written anywhere.
           </li>
         </ul>
         <p>
@@ -254,9 +257,8 @@
         <p>
           We don&rsquo;t control how long these providers keep their own operational records, so
           please read their policies. Because we don&rsquo;t store your routes, searches or
-          location, we have none to disclose to anyone, including law enforcement. If we are legally
-          required to disclose information we do hold (support emails), we will do so only as the
-          law requires.
+          location, we hold none to disclose. If we are legally required to disclose information we
+          do hold (support emails), we will do so only as the law requires.
         </p>
 
         <h2 id="stores">App stores, donations and links</h2>
@@ -279,9 +281,10 @@
 
         <h2 id="retention">Retention</h2>
         <p>
-          Our relay keeps nothing once a request is answered. We keep support emails only as long as
-          we need them to help you, and you can ask us to delete them at any time. Data on your
-          phone stays until you clear it or uninstall the app.
+          Our relay keeps nothing once a request is answered, apart from the short-lived rate-limit
+          counter described above. We keep support emails only as long as we need them to help you,
+          and you can ask us to delete them at any time. Data on your phone stays until you clear it
+          or uninstall the app.
         </p>
 
         <h2 id="choices">Your choices</h2>
@@ -291,9 +294,9 @@
             phone&rsquo;s settings. Sightroute still works as a map and route planner without it.
           </li>
           <li>
-            <strong>Search and routing.</strong> If you don&rsquo;t search or plan routes, nothing
-            goes through our relay to Stadia Maps. Alerts still work while you drive. The map still
-            loads tiles from OpenFreeMap for the area on screen.
+            <strong>Search and routing.</strong> If you don&rsquo;t search, plan routes or tap a
+            point to see its address, nothing goes through our relay to Stadia Maps. Alerts still
+            work while you drive. The map still loads tiles from OpenFreeMap for the area on screen.
           </li>
           <li>
             <strong>Saved data.</strong> Clear recent searches and favorites in Settings, or
