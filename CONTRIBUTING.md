@@ -12,7 +12,7 @@ These come from the project's design and are not up for negotiation in a pull re
 
 - **No tracking.** No analytics, ads, crash-reporting SDKs, remote config or third-party SDKs that
   phone home. Nothing about a user's trips or searches is stored on any server.
-- **Only route endpoints and search text leave the phone**, through the no-log relay. Any new
+- **Only route points and search text leave the phone**, through the no-log relay. Any new
   network destination needs a strong reason and an update to `docs/privacy-data-flows.md`.
 - **Privacy and awareness wording.** UI text, docs and store copy never say "evade", "beat",
   "avoid police" or "avoid tickets". The route option is called **Privacy route**.
@@ -23,7 +23,8 @@ These come from the project's design and are not up for negotiation in a pull re
 
 The quickest and most useful contribution needs no code at all. Camera locations come from
 [OpenStreetMap](https://www.openstreetmap.org). If a camera is missing or wrong, fix it there and
-the nightly build picks it up. The
+the nightly build picks it up (it tries three public Overpass servers and falls back to the
+snapshot bundled with the app if all are down). The
 ["Missing or incorrect camera" issue form](https://github.com/untamed-jr/DeFlock/issues/new?template=camera_data.yml)
 explains the tags we read.
 
@@ -74,8 +75,11 @@ the [versioned docs](https://docs.expo.dev/versions/v58.0.0/) rather than memory
 1. For anything bigger than a small fix, open an issue first so we can agree on the approach.
 2. Create a branch from `main`.
 3. Write a failing test first where there is logic, then make it pass.
-4. Keep UI strings in `apps/mobile/src/i18n/en.ts`. No inline string literals in components.
-5. Run `npm run check`. Format with `npm run format` if the check complains.
+4. Keep UI strings in `apps/mobile/src/i18n/` (`en.ts`, and the per-area files `map.ts`, `nav.ts`
+   and `routing.ts`). No inline string literals in components.
+5. Run `npm run check`. Format with `npm run format` if the check complains. CI also exports the
+   JS bundles on every pull request, and builds the Android debug app and the iOS simulator app
+   on pushes to `main` (and on manual runs), so a native build problem shows up there.
 6. Open a pull request and fill in the template.
 
 ### Code style

@@ -23,15 +23,20 @@ analytics, and nothing about your trips is stored on a server.
 **Free forever. No ads, no tracking, no accounts.**
 
 > **Status:** pre-release (0.x). Builds go to TestFlight and the Play testing tracks first. US only.
+> Background tracking during a trip is implemented but has not been run on a phone yet
+> ([details](docs/background-location.md)).
 
 ## Features
 
 - **Camera map.** ALPR, speed and red-light cameras from OpenStreetMap on a fast vector map, light
-  or dark, grouped when zoomed out. Tap a camera for its type, facing direction and source.
+  or dark, grouped when zoomed out. Tap a camera for its type, facing direction, operator (when
+  OpenStreetMap has one) and source. Map → Layers chooses what the map shows.
 - **Alerts, computed on the phone.** A chime, a spoken line ("License plate camera ahead, 500
-  feet") and a vibration as you approach. Works with or without a route, while the app is open
-  and during an active trip. Respects the camera's facing direction, so cameras pointing across your
-  road stay quiet. Alert distance and camera types are configurable.
+  feet") and a vibration as you approach. Works with or without a route, and keeps going with the
+  screen off or another app in front during a trip you start. Respects the camera's facing
+  direction, so cameras pointing across your road stay quiet. On a route, only cameras within 40 m
+  of it alert; off the route, and in Drive mode, every camera ahead can. Alert distance and which
+  camera types alert are set in Settings → "Alert me about", separately from what the map shows.
 - **Privacy route.** Plans the route with the fewest plate-reader cameras within a sensible detour
   (+35% or +15 min, whichever is larger), and says plainly when some can't be avoided. Speed and
   red-light cameras can be included with one setting.
@@ -42,7 +47,7 @@ analytics, and nothing about your trips is stored on a server.
 - **Foldables first.** Adaptive layouts for iPhone Duo and Android foldables: map plus side panel
   when open, map above guidance when half-folded, nothing interactive on the hinge.
 - **Works offline where it matters.** The map's camera layer and alerts keep working without a
-  connection; only routing and search need the network.
+  connection; routing, search and map tiles for new areas need the network.
 - **Accessible.** Dynamic Type, VoiceOver and TalkBack labels, large touch targets, high contrast,
   Reduce Motion.
 
@@ -51,17 +56,21 @@ analytics, and nothing about your trips is stored on a server.
 - **No account, no ads, no analytics, no crash-reporting SDKs, nothing sold.**
 - **Your live location stays on your phone.** Camera alerts, off-route checks and navigation
   progress are computed on the device.
-- **What leaves the phone:** only the start and end of a route you request and the text you
+- **What leaves the phone:** only the points of a route you request (start, destination and any
+  stops; a Privacy route also sends the positions of cameras to steer around) and the text you
   search for (with a map-center hint rounded to about 1 km). They go through our relay, a
   Cloudflare Worker that stores nothing, logs nothing and strips your IP address and headers
   before passing the request to the routing service (Stadia Maps).
 - **Map tiles** come straight from [OpenFreeMap](https://openfreemap.org), which sees your IP
   address and the map area you load, like any map website.
-- **The camera dataset** is one nationwide file from GitHub Pages, so downloading it reveals
-  nothing about where you are.
+- **The camera dataset** is one nationwide file from GitHub Pages, checked for a newer version when
+  the app starts, so downloading it reveals nothing about where you are.
 - **Everything you save** (settings, favorites, recent searches) stays on the phone. Settings can
   clear it.
-- **Location permission is "While Using" only.** Never "Always".
+- **Location permission is "While Using" only.** Never "Always". During a trip you start, the app
+  keeps location running in the background (iOS shows its location indicator, Android shows a
+  notification) and stops when you end it. There is no microphone permission. On Android 13 and later it asks
+  once to show that notification.
 
 The full list of data flows is in [docs/privacy-data-flows.md](docs/privacy-data-flows.md), and
 the privacy policy is on the [website](https://untamed-jr.github.io/DeFlock/privacy.html).
@@ -81,13 +90,14 @@ flowchart LR
   Pages -- "one nationwide file" --> App
 ```
 
-1. Every night a GitHub Action queries OpenStreetMap for US cameras, validates them, and
-   publishes a compact dataset to GitHub Pages.
-2. The app ships with a snapshot of that dataset and refreshes it in the background when it
-   changes.
+1. Every night a GitHub Action queries OpenStreetMap for US cameras (trying three public Overpass
+   servers in turn), validates them, and publishes a compact dataset to GitHub Pages. If every
+   server fails, it republishes the snapshot bundled with the app instead.
+2. The app ships with a snapshot of that dataset and, each time it starts, checks for a newer one
+   and downloads it only if there is one.
 3. While you drive, the app matches your position against the cameras on the phone and alerts you.
 4. For a Privacy route, the app asks the relay for routes, counts the plate readers within 25 m of
-   each, then asks again with those cameras excluded, up to three rounds, and recommends the
+   each (alerts on a route use 40 m), then asks again with those cameras excluded, up to three rounds, and recommends the
    route with the fewest cameras within the detour limit.
 
 More detail: [docs/architecture.md](docs/architecture.md).
@@ -148,14 +158,15 @@ Android Studio. Routing and search need a relay URL and token in `EXPO_PUBLIC_RE
 - **Camera locations** come from [OpenStreetMap](https://www.openstreetmap.org/copyright),
   © OpenStreetMap contributors, available under the
   [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The
-  Sightroute camera dataset is a derived database and is published under the ODbL too. See
+  Sightroute camera dataset is a derived database and is published under the ODbL too, at
+  `https://untamed-jr.github.io/DeFlock/data/cameras.v1.json` with a `manifest.json`. See
   [NOTICE](NOTICE).
 - **What's mapped:** automated license plate readers, such as those sold by Flock Safety, tagged
   `man_made=surveillance` + `surveillance:type=ALPR`; speed cameras (`highway=speed_camera` and
   `enforcement=maxspeed`); and red-light cameras (`enforcement=traffic_signals`). Only fixed
-  infrastructure that volunteers have mapped is shown, so coverage varies by area. The dataset
-  built on 2026-12-18 holds about 150,800 mapped cameras (about 148,900 plate readers, 1,400
-  speed cameras and 440 red-light cameras), and the count changes as the map does.
+  infrastructure that volunteers have mapped is shown, so coverage varies by area. The snapshot
+  bundled with the app (built 2026-12-18) holds 150,793 mapped cameras (148,933 plate readers,
+  1,420 speed cameras and 440 red-light cameras), and the count changes as the map does.
 - **Missing or wrong camera?** Fix it on [OpenStreetMap](https://www.openstreetmap.org/edit) and
   the nightly build picks it up, or use the
   [camera issue form](https://github.com/untamed-jr/DeFlock/issues/new?template=camera_data.yml).
