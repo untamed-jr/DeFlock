@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type { Place, PlannedRoutes, ScoredRoute } from '@sightroute/core';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import RoutePreviewScreen from '../src/app/route';
+import { routingStrings } from '../src/i18n/routing';
+import type { PlannedRoutesState } from '../src/routing/usePlannedRoutes';
+import { useSettings } from '../src/state/settings';
+import { useTrip } from '../src/state/trip';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
+);
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    router: { back: jest.fn(), canGoBack: () => true, push: jest.fn(), replace: jest.fn() },
+    // The screen is always focused in these tests.
+    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+  };
+});
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
+jest.mock('expo-location', () => ({
+  PermissionStatus: { GRANTED: 'granted' },
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'denied', canAskAgain: true })),
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
+jest.mock('@maplibre/maplibre-react-native', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const passthrough = ({ children }: { children?: unknown }) => children ?? null;
+  return {
+    Map: ({ children }: { children?: unknown }) => <View testID="map">{children as never}</View>,
+    Camera: () => null,
+    GeoJSONSource: passthrough,
+    Layer: () => null,
+  };
+});
+
+jest.mock('../src/data/useCameraIndex', () => {
+  const { CameraIndex } = jest.requireActual<typeof import('@sightroute/core')>('@sightroute/core');
+  const state = { index: new CameraIndex([]), cameras: [], status: 'ready' };
+  return { useCameraIndex: () => state };
+});
+
+const mockPlan = jest.fn<(dest: Place | undefined, privacy: boolean) => PlannedRoutesState>();
+jest.mock('../src/routing/usePlannedRoutes', () => ({
+  usePlannedRoutes: (dest: Place | undefined, privacy: boolean) => mockPlan(dest, privacy),
+}));
+
+const t = routingStrings.route;
+const DEST: Place = {
+  id: 'lib',
+  name: 'Main Library',
+  label: 'Main Library, Oakland, CA',
+  lat: 1,
+  lon: 1,
+};
+
+function route(id: string, minutes: number, cameraCount: number): ScoredRoute {
+  return {
+    id,
+    shape: [
+      { lat: 0, lon: 0 },
+      { lat: 1, lon: 1 },
+    ],
+    distanceMeters: 8000,
+    durationSeconds: minutes * 60,
+    maneuvers: [],
+    summary: '',
+    hits: [],
+    cameraCount,
+  };
+}
+
+const PLAN: PlannedRoutes = {
+  routes: [route('fast', 24, 3), route('private', 29, 0)],
+  recommendedId: 'private',
+  mode: 'privacy',
+  avoidedCount: 3,
+  unavoidableCount: 0,
+  baselineCameraCount: 3,
+};
+
+const retry = jest.fn();
+
+describe('route preview screen', () => {
+  beforeEach(() => {
+    useSettings.getState().resetAll();
+    useTrip.getState().clear();
+    useTrip.getState().setDestination(DEST);
+    mockPlan.mockReset();
+    retry.mockReset();
+    jest.mocked(router.push).mockClear();
+    jest.mocked(router.replace).mockClear();
+    jest.mocked(router.back).mockClear();
+  });
+
+  it('shows the destination, defaults Privacy route to the setting and re-plans on toggle', async () => {
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    expect(screen.getByText(DEST.name)).toBeOnTheScreen();
+    expect(screen.getByText(t.attribution)).toBeOnTheScreen();
+    expect(mockPlan).toHaveBeenLastCalledWith(DEST, true);
+    expect(screen.getByRole('switch', { name: t.privacyRoute })).toBeChecked();
+    expect(screen.getByText('Avoids 3 of 3 cameras · +5 min')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('switch', { name: t.privacyRoute }));
+    expect(mockPlan).toHaveBeenLastCalledWith(DEST, false);
+  });
+
+  it('starts with Privacy route off when the setting is off', async () => {
+    useSettings.getState().set({ privacyRouteDefault: false });
+    mockPlan.mockImplementation(() => ({ loading: true, retry }));
+    await render(<RoutePreviewScreen />);
+    expect(mockPlan).toHaveBeenLastCalledWith(DEST, false);
+    expect(screen.getByTestId('route-skeleton')).toBeOnTheScreen();
+    expect(screen.getByTestId('route-go')).toBeDisabled();
+  });
+
+  it('Go saves the plan and the selected route, then opens navigation', async () => {
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    await fireEvent.press(screen.getByTestId('route-card-fast'));
+    await fireEvent.press(screen.getByTestId('route-go'));
+
+    const trip = useTrip.getState();
+    expect(trip.planned).toBe(PLAN);
+    expect(trip.privacy).toBe(true);
+    expect(trip.selectedRouteId).toBe('fast');
+    expect(router.push).toHaveBeenCalledWith('/navigate');
+  });
+
+  it.each([
+    ['unavailable', t.unavailableTitle],
+    ['no_route', t.noRouteTitle],
+    ['no_location', t.noLocationTitle],
+  ] as const)('shows the %s state', async (error, title) => {
+    mockPlan.mockImplementation(() => ({ error, loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    expect(screen.getByText(title)).toBeOnTheScreen();
+    expect(screen.getByTestId('route-go')).toBeDisabled();
+  });
+
+  it('retries when routing is unavailable, and asks for location on no_location', async () => {
+    mockPlan.mockImplementation(() => ({ error: 'unavailable', loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    await fireEvent.press(screen.getByText(t.retry));
+    expect(retry).toHaveBeenCalledTimes(1);
+
+    mockPlan.mockImplementation(() => ({ error: 'no_location', loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    await act(async () => {
+      fireEvent.press(screen.getByText(t.turnOnLocation));
+    });
+    expect(retry).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes back when opened without a destination', async () => {
+    useTrip.getState().clear();
+    mockPlan.mockImplementation(() => ({ loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    expect(router.back).toHaveBeenCalled();
+    expect(screen.queryByTestId('route-panel')).toBeNull();
+  });
+});
