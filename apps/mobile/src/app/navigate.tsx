@@ -123,8 +123,8 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
   const alerts = useCameraAlerts(index, alertSettings, { muted });
   // Route mode: only cameras on the route alert. Which cameras those are is decided inside the
   // fix callback, from the route and off-route state the session worked out for that same fix.
-  // Going through state and an effect instead would apply it a render or two late: the filter
-  // would lift some fixes after the driver left the route, and the first fix would have none.
+  // Keep it out of React state: state reaches the alerts a render late, and a fix or two then
+  // run with the previous filter (none at all for the first fix of a trip).
   const [routeAlertFilter] = useState(createRouteAlertFilter);
   const handleAlertFix = alerts.handleFix;
   const onFix = useCallback(
