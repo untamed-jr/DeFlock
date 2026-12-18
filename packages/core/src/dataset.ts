@@ -33,12 +33,28 @@ export function decodeDataset(data: CompactDataset): { generatedAt: string; came
     throw new TypeError('Invalid camera dataset');
   }
   const cameras: Camera[] = [];
-  for (const row of data.c) {
-    const [id, lat, lon, code, directions] = row;
-    const type = CODE_TO_TYPE[code];
-    if (typeof id !== 'string' || !Number.isFinite(lat) || !Number.isFinite(lon) || !type) continue;
+  for (const row of data.c as unknown[]) {
+    // The file may come from a cache or a download, so every row is checked.
+    if (!Array.isArray(row)) continue;
+    const [id, lat, lon, code, directions] = row as unknown[];
+    const type = typeof code === 'number' ? CODE_TO_TYPE[code as 0 | 1 | 2] : undefined;
+    if (
+      typeof id !== 'string' ||
+      typeof lat !== 'number' ||
+      typeof lon !== 'number' ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lon) ||
+      !type
+    ) {
+      continue;
+    }
     const cam: Camera = { id, lat: lat / SCALE, lon: lon / SCALE, type };
-    if (directions && directions.length > 0) cam.directions = directions;
+    if (Array.isArray(directions)) {
+      const dirs = directions.filter(
+        (d): d is number => typeof d === 'number' && Number.isFinite(d),
+      );
+      if (dirs.length > 0) cam.directions = dirs;
+    }
     cameras.push(cam);
   }
   return { generatedAt: data.t, cameras };

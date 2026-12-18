@@ -106,6 +106,89 @@ describe('snapToRoute', () => {
   });
 });
 
+describe('snapToRoute continuity', () => {
+  const origin = { lat: 39.7392, lon: -104.9903 };
+  const pt = (north: number, east = 0): LatLng =>
+    destinationPoint(destinationPoint(origin, 0, north), 90, east);
+  const mk = (pts: LatLng[]): Route => ({
+    id: 'c',
+    shape: pts,
+    distanceMeters: cumulativeDistances(pts).at(-1)!,
+    durationSeconds: 300,
+    maneuvers: [],
+    summary: '',
+  });
+
+  // A divided road: 1.5 km north, a U-turn, then back on the other carriageway 10 m to the west.
+  const divided: LatLng[] = [];
+  for (let n = 0; n <= 1500; n += 50) divided.push(pt(n, 0));
+  for (let n = 1500; n >= 0; n -= 50) divided.push(pt(n, -10));
+
+  it('does not jump ahead to the return carriageway when a fix drifts toward it', () => {
+    const r = mk(divided);
+    let hint = 0; // a new route starts at its first segment
+    for (let n = 0; n <= 1200; n += 20) {
+      // Every third fix drifts 6 m west: nearer the return carriageway than the one we're on.
+      const p = snapToRoute(r, pt(n, n % 60 === 0 ? -6 : 0), hint);
+      hint = p.shapeIndex;
+      expect(Math.abs(p.distanceAlongMeters - n)).toBeLessThan(1);
+    }
+  });
+
+  it('does not jump back before the U-turn when a fix drifts toward the outbound side', () => {
+    const r = mk(divided);
+    let hint: number | undefined;
+    let prev = -1;
+    // Out, around the U-turn and 600 m back.
+    const fixes: LatLng[] = [];
+    for (let n = 1300; n <= 1500; n += 20) fixes.push(pt(n, 0));
+    for (let n = 1500; n >= 900; n -= 20) fixes.push(pt(n, n % 60 === 0 ? -4 : -10));
+    hint = snapToRoute(r, fixes[0]!).shapeIndex;
+    for (const f of fixes) {
+      const p = snapToRoute(r, f, hint);
+      hint = p.shapeIndex;
+      expect(p.distanceAlongMeters).toBeGreaterThanOrEqual(prev - 1);
+      prev = p.distanceAlongMeters;
+    }
+    expect(prev).toBeCloseTo(1500 + 10 + 600, -1);
+  });
+
+  it('stays on the first pass where the route crosses itself (loop ramp)', () => {
+    // North through a crossing at 300 m, then a 270° loop that comes back west through it.
+    const loop: LatLng[] = [];
+    for (let n = 0; n <= 450; n += 50) loop.push(pt(n, 0));
+    for (let e = 50; e <= 150; e += 50) loop.push(pt(450, e));
+    for (let n = 400; n >= 300; n -= 50) loop.push(pt(n, 150));
+    for (let e = 100; e >= -300; e -= 50) loop.push(pt(300, e));
+    const r = mk(loop);
+    const offRoute = createOffRouteDetector();
+    let hint: number | undefined;
+    for (let n = 200; n <= 450; n += 10) {
+      const p = snapToRoute(r, pt(n, -3), hint);
+      hint = p.shapeIndex;
+      expect(Math.abs(p.distanceAlongMeters - n)).toBeLessThan(1);
+      expect(offRoute(p, 5)).toBe(false);
+    }
+    // Second pass, westbound through the same crossing, a few meters north of the line.
+    let prev = 450;
+    for (let e = 150; e >= -200; e -= 10) {
+      const p = snapToRoute(r, pt(303, e), hint);
+      hint = p.shapeIndex;
+      expect(p.distanceAlongMeters).toBeGreaterThanOrEqual(prev - 1);
+      expect(offRoute(p, 5)).toBe(false);
+      prev = p.distanceAlongMeters;
+    }
+    expect(prev).toBeCloseTo(450 + 150 + 150 + 350, -1);
+  });
+
+  it('still catches up after a gap in fixes (tunnel)', () => {
+    const r = mk(divided);
+    const hint = snapToRoute(r, pt(100, 0)).shapeIndex;
+    const p = snapToRoute(r, pt(900, 0), hint);
+    expect(p.distanceAlongMeters).toBeCloseTo(900, 0);
+  });
+});
+
 describe('createOffRouteDetector', () => {
   const progress = (offsetMeters: number): RouteProgress => ({
     ...snapToRoute(route, at(500)),

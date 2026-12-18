@@ -298,4 +298,54 @@ describe('planRoutes', () => {
     expect(plan.routes.find((r) => r.id === plan.recommendedId)?.summary).toBe('C');
     expect(plan.avoidedCount).toBe(30);
   });
+
+  it('stops when there is nothing new to exclude, even with duplicate user exclusions', async () => {
+    const index = new CameraIndex([camOn('c1', 0, 1000)]);
+    const provider = fakeProvider(() => [lane('fast', 0, 600)]);
+    const mine = { lat: 1, lon: 1 };
+    const plan = await planRoutes(
+      provider,
+      { ...req, excludeLocations: [mine, { ...mine }] },
+      index,
+      {
+        privacy: true,
+        avoidTypes: ['alpr'],
+      },
+    );
+    // One avoidance round; the second would repeat the same request.
+    expect(provider.calls).toHaveLength(2);
+    expect(provider.calls[1]?.excludeLocations).toHaveLength(2);
+    expect(plan.unavoidableCount).toBe(1);
+  });
+
+  it('stops with an abort error when aborted between rounds, even if the provider ignores the signal', async () => {
+    const controller = new AbortController();
+    const index = new CameraIndex([camOn('c1', 0, 1000)]);
+    const provider = fakeProvider(() => {
+      controller.abort();
+      return [lane('fast', 0, 600)];
+    });
+    await expect(
+      planRoutes(provider, req, index, {
+        privacy: true,
+        avoidTypes: ['alpr'],
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(provider.calls).toHaveLength(1);
+  });
+
+  it('does not call the provider when already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const provider = fakeProvider(() => [lane('fast', 0, 600)]);
+    await expect(
+      planRoutes(provider, req, new CameraIndex([]), {
+        privacy: false,
+        avoidTypes: ['alpr'],
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(provider.calls).toHaveLength(0);
+  });
 });

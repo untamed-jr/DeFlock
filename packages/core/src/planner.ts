@@ -105,7 +105,19 @@ export async function planRoutes(
     });
   };
 
+  // Checked here too: a provider may ignore the signal, or settle just as the abort fires.
+  const throwIfAborted = (): void => {
+    if (!signal?.aborted) return;
+    const reason: unknown = signal.reason;
+    if (reason instanceof Error) throw reason;
+    const err = new Error('Aborted');
+    err.name = 'AbortError';
+    throw err;
+  };
+
+  throwIfAborted();
   const first = await provider.route({ ...req, alternates: ALTERNATES }, signal);
+  throwIfAborted();
   if (first.length === 0) throw new NoRouteError();
   addRoutes(first, 0);
 
@@ -124,6 +136,7 @@ export async function planRoutes(
 
   if (opts.privacy && avoidTypes.length > 0) {
     const userExcludes = req.excludeLocations ?? [];
+    const userKeys = new Set(userExcludes.map(locKey));
     let excluded: LatLng[] = [];
     for (let round = 1; round <= maxRounds; round++) {
       const best = bestPrivate();
@@ -138,7 +151,8 @@ export async function planRoutes(
       const next = mergeExcludes(userExcludes, onRoutes, excluded);
       const prior = new Set([...userExcludes, ...excluded].map(locKey));
       if (next.every((p) => prior.has(locKey(p)))) break; // nothing new to exclude
-      excluded = next.slice(userExcludes.length);
+      // `next` minus the user's own (which may hold duplicates, so don't slice by length).
+      excluded = next.filter((p) => !userKeys.has(locKey(p)));
       let routes: Route[];
       try {
         routes = await provider.route(
@@ -149,6 +163,7 @@ export async function planRoutes(
         if (signal?.aborted) throw err;
         break; // degraded: keep what we have
       }
+      throwIfAborted();
       addRoutes(routes, round);
     }
   }
