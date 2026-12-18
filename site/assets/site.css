@@ -707,3 +707,9 @@ code {
     text-transform: uppercase;
   }
 }
+
+.why-note {
+  max-width: 48rem;
+  margin: 1.75rem 0 0;
+  color: var(--text);
+}
