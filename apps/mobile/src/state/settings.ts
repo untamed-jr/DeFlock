@@ -1,0 +1,127 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CAMERA_TYPES, type CameraType, type Units } from '@sightroute/core';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+export interface SettingsData {
+  units: Units;
+  theme: ThemePreference;
+  alertTypes: CameraType[];
+  alertSound: boolean;
+  alertVoice: boolean;
+  alertHaptics: boolean;
+  alertDistanceMeters: number;
+  privacyRouteDefault: boolean;
+  avoidEnforcementCameras: boolean;
+  keepAwake: boolean;
+  onboarded: boolean;
+}
+
+export interface SettingsState extends SettingsData {
+  set: (partial: Partial<SettingsData>) => void;
+  resetAll: () => void;
+}
+
+export const SETTINGS_STORAGE_KEY = 'sightroute.settings.v1';
+
+/** Alert distances offered in Settings, in meters. */
+export const ALERT_DISTANCE_OPTIONS = [300, 500, 800] as const;
+
+export const DEFAULT_SETTINGS: Readonly<SettingsData> = Object.freeze({
+  units: 'imperial',
+  theme: 'system',
+  alertTypes: [...CAMERA_TYPES],
+  alertSound: true,
+  alertVoice: true,
+  alertHaptics: true,
+  alertDistanceMeters: 500,
+  privacyRouteDefault: true,
+  avoidEnforcementCameras: false,
+  keepAwake: true,
+  onboarded: false,
+});
+
+function freshDefaults(): SettingsData {
+  return { ...DEFAULT_SETTINGS, alertTypes: [...DEFAULT_SETTINGS.alertTypes] };
+}
+
+function pickData(state: SettingsState): SettingsData {
+  const { set: _set, resetAll: _resetAll, ...data } = state;
+  return data;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * Keeps only stored values with a known key and the right type, so a corrupt or
+ * older stored blob can never put the app in an invalid state.
+ */
+export function sanitizeSettings(stored: unknown): Partial<SettingsData> {
+  if (!isRecord(stored)) return {};
+  const out: Partial<SettingsData> = {};
+  const s = stored;
+  if (s.units === 'imperial' || s.units === 'metric') out.units = s.units;
+  if (s.theme === 'system' || s.theme === 'light' || s.theme === 'dark') out.theme = s.theme;
+  if (Array.isArray(s.alertTypes)) {
+    out.alertTypes = CAMERA_TYPES.filter((t) => (s.alertTypes as unknown[]).includes(t));
+  }
+  if (typeof s.alertDistanceMeters === 'number' && Number.isFinite(s.alertDistanceMeters)) {
+    out.alertDistanceMeters = s.alertDistanceMeters;
+  }
+  const booleans = [
+    'alertSound',
+    'alertVoice',
+    'alertHaptics',
+    'privacyRouteDefault',
+    'avoidEnforcementCameras',
+    'keepAwake',
+    'onboarded',
+  ] as const;
+  for (const key of booleans) {
+    const v = s[key];
+    if (typeof v === 'boolean') out[key] = v;
+  }
+  return out;
+}
+
+/**
+ * Whether the first read of stored settings has finished, successfully or not.
+ * zustand's own `hasHydrated()` stays false if storage throws, which would leave
+ * the app stuck behind the splash screen, so this is tracked separately.
+ */
+const useHydrationStatus = create<{ settled: boolean }>(() => ({ settled: false }));
+
+export const useSettings = create<SettingsState>()(
+  persist(
+    (setState) => ({
+      ...freshDefaults(),
+      set: (partial) => setState(partial),
+      resetAll: () => setState(freshDefaults()),
+    }),
+    {
+      name: SETTINGS_STORAGE_KEY,
+      version: 1,
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: pickData,
+      merge: (persisted, current) => ({ ...current, ...sanitizeSettings(persisted) }),
+      onRehydrateStorage: () => () => useHydrationStatus.setState({ settled: true }),
+    },
+  ),
+);
+
+/**
+ * True once stored settings have been read (or reading failed and defaults are in use).
+ * Render nothing route-dependent before that.
+ */
+export function useSettingsHydrated(): boolean {
+  return useHydrationStatus((s) => s.settled);
+}
+
+/** Non-hook form of `useSettingsHydrated`. */
+export function isSettingsHydrated(): boolean {
+  return useHydrationStatus.getState().settled;
+}

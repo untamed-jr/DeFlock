@@ -1,5 +1,81 @@
-import { Stack } from 'expo-router';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect, useMemo } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useSettings, useSettingsHydrated } from '../state/settings';
+import { useTheme } from '../theme/useTheme';
+
+// Keep the splash screen up until stored settings are read, so the first frame
+// is already the right screen (onboarding or map) in the right theme.
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const hydrated = useSettingsHydrated();
+  const onboarded = useSettings((s) => s.onboarded);
+  const { scheme, colors } = useTheme();
+
+  const navigationTheme = useMemo<Theme>(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      dark: scheme === 'dark',
+      colors: {
+        ...base.colors,
+        primary: colors.accent,
+        background: colors.background,
+        card: colors.surface,
+        text: colors.text,
+        border: colors.border,
+        notification: colors.alert,
+      },
+    };
+  }, [scheme, colors]);
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(colors.background).catch(() => undefined);
+  }, [colors.background]);
+
+  useEffect(() => {
+    if (hydrated) SplashScreen.hideAsync().catch(() => undefined);
+  }, [hydrated]);
+
+  if (!hydrated) return null;
+
+  return (
+    <GestureHandlerRootView style={[styles.fill, { backgroundColor: colors.background }]}>
+      <SafeAreaProvider>
+        <ThemeProvider value={navigationTheme}>
+          <BottomSheetModalProvider>
+            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: colors.background },
+              }}
+            >
+              {/* Until onboarding is done, every listed screen redirects to it. Screens added
+                  later (search, route, navigate) belong in the onboarded group too. */}
+              <Stack.Protected guard={!onboarded}>
+                <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+              </Stack.Protected>
+              <Stack.Protected guard={onboarded} redirectTo="onboarding">
+                <Stack.Screen name="index" />
+                <Stack.Screen name="settings" />
+                <Stack.Screen name="about" />
+              </Stack.Protected>
+            </Stack>
+          </BottomSheetModalProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+});

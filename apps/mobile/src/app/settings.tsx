@@ -1,0 +1,184 @@
+import { CAMERA_TYPES, type CameraType, type Units } from '@sightroute/core';
+import { router } from 'expo-router';
+import { Alert, Text } from 'react-native';
+import { CameraDataStatusRow } from '../components/CameraDataStatusRow';
+import { Card } from '../components/Card';
+import { cameraIconName } from '../components/Icon';
+import { ListRow } from '../components/ListRow';
+import { Screen } from '../components/Screen';
+import { Segmented } from '../components/Segmented';
+import { Toggle } from '../components/Toggle';
+import { strings } from '../i18n';
+import { useCameraDataStatus } from '../state/cameraData';
+import { usePlaces } from '../state/places';
+import {
+  ALERT_DISTANCE_OPTIONS,
+  useSettings,
+  type SettingsData,
+  type ThemePreference,
+} from '../state/settings';
+import { useTheme } from '../theme/useTheme';
+
+const UNIT_OPTIONS: readonly Units[] = ['imperial', 'metric'];
+const THEME_OPTIONS: readonly ThemePreference[] = ['system', 'light', 'dark'];
+
+function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
+export default function SettingsScreen() {
+  const { colors, typography } = useTheme();
+  const s = strings.settings;
+  const settings = useSettings();
+  const set = (partial: Partial<SettingsData>) => settings.set(partial);
+  const cameraData = useCameraDataStatus();
+
+  const toggleType = (type: CameraType, on: boolean) => {
+    const next = on
+      ? CAMERA_TYPES.filter((t) => t === type || settings.alertTypes.includes(t))
+      : settings.alertTypes.filter((t) => t !== type);
+    set({ alertTypes: next });
+  };
+
+  const confirmClearPlaces = () =>
+    Alert.alert(s.clearPlacesConfirmTitle, s.clearPlacesConfirmBody, [
+      { text: strings.common.cancel, style: 'cancel' },
+      {
+        text: s.clearPlacesConfirm,
+        style: 'destructive',
+        onPress: () => usePlaces.getState().clearAll(),
+      },
+    ]);
+
+  const confirmReset = () =>
+    Alert.alert(s.resetSettingsConfirmTitle, s.resetSettingsConfirmBody, [
+      { text: strings.common.cancel, style: 'cancel' },
+      {
+        text: s.resetSettingsConfirm,
+        style: 'destructive',
+        onPress: () => {
+          // Resetting settings must not send the user back through onboarding.
+          const store = useSettings.getState();
+          store.resetAll();
+          store.set({ onboarded: true });
+        },
+      },
+    ]);
+
+  const distanceLabels = s.alertDistanceOptions[settings.units];
+
+  return (
+    <Screen title={s.title} onBack={goBack} testID="settings">
+      <Card title={s.sections.alerts} flush>
+        <Toggle
+          label={s.alertSound}
+          description={s.alertSoundHint}
+          icon="volume"
+          value={settings.alertSound}
+          onValueChange={(v) => set({ alertSound: v })}
+        />
+        <Toggle
+          label={s.alertVoice}
+          description={s.alertVoiceHint}
+          value={settings.alertVoice}
+          onValueChange={(v) => set({ alertVoice: v })}
+          divider
+        />
+        <Toggle
+          label={s.alertHaptics}
+          value={settings.alertHaptics}
+          onValueChange={(v) => set({ alertHaptics: v })}
+          divider
+        />
+        <Segmented
+          label={s.alertDistance}
+          description={s.alertDistanceHint}
+          options={ALERT_DISTANCE_OPTIONS.map((m) => ({ value: m, label: distanceLabels[m] }))}
+          value={settings.alertDistanceMeters}
+          onChange={(v) => set({ alertDistanceMeters: v })}
+          divider
+        />
+      </Card>
+
+      <Card title={s.sections.cameraTypes} flush>
+        {CAMERA_TYPES.map((type, i) => (
+          <Toggle
+            key={type}
+            label={strings.cameraTypes[type]}
+            icon={cameraIconName[type]}
+            iconColor={colors.camera[type]}
+            value={settings.alertTypes.includes(type)}
+            onValueChange={(v) => toggleType(type, v)}
+            divider={i > 0}
+          />
+        ))}
+      </Card>
+
+      <Card title={s.sections.privacyRoute} flush>
+        <Toggle
+          label={s.privacyRouteDefault}
+          description={s.privacyRouteDefaultHint}
+          value={settings.privacyRouteDefault}
+          onValueChange={(v) => set({ privacyRouteDefault: v })}
+        />
+        <Toggle
+          label={s.avoidEnforcement}
+          description={s.avoidEnforcementHint}
+          value={settings.avoidEnforcementCameras}
+          onValueChange={(v) => set({ avoidEnforcementCameras: v })}
+          divider
+        />
+      </Card>
+
+      <Card title={s.sections.display} flush>
+        <Segmented
+          label={s.units}
+          options={UNIT_OPTIONS.map((u) => ({ value: u, label: s.unitOptions[u] }))}
+          value={settings.units}
+          onChange={(v) => set({ units: v })}
+        />
+        <Segmented
+          label={s.theme}
+          options={THEME_OPTIONS.map((t) => ({ value: t, label: s.themeOptions[t] }))}
+          value={settings.theme}
+          onChange={(v) => set({ theme: v })}
+          divider
+        />
+        <Toggle
+          label={s.keepAwake}
+          value={settings.keepAwake}
+          onValueChange={(v) => set({ keepAwake: v })}
+          divider
+        />
+      </Card>
+
+      <Card title={s.sections.cameraData} flush>
+        <CameraDataStatusRow {...cameraData} />
+      </Card>
+
+      <Card title={s.sections.yourData} flush>
+        <ListRow
+          title={s.clearPlaces}
+          accessibilityHint={s.clearPlacesHint}
+          onPress={confirmClearPlaces}
+          kind="action"
+          destructive
+        />
+        <ListRow
+          title={s.resetSettings}
+          accessibilityHint={s.resetSettingsHint}
+          onPress={confirmReset}
+          kind="action"
+          destructive
+          divider
+        />
+      </Card>
+      <Text style={[typography.caption, { color: colors.textSecondary }]}>{s.dataStaysHere}</Text>
+
+      <Card title={s.sections.about} flush>
+        <ListRow title={s.about} icon="info" onPress={() => router.push('/about')} />
+      </Card>
+    </Screen>
+  );
+}
