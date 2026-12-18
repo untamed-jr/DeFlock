@@ -1,0 +1,87 @@
+import type { CameraType, Units } from '@sightroute/core';
+
+/**
+ * Strings for the map home, the camera layer and the camera detail sheet. Copy is about
+ * privacy and awareness, never about getting around enforcement.
+ */
+export const mapStrings = {
+  searchPlaceholder: 'Search places or addresses',
+  searchLabel: 'Search',
+  searchHint: 'Opens search for a place or address',
+
+  recenter: 'Show my location',
+  recenterHint: 'Centers the map on you and follows you',
+  layers: 'Map layers',
+  layersHint: 'Choose which cameras show, and the map theme',
+  settings: 'Settings',
+  drive: 'Drive',
+  driveHint: 'Starts camera alerts without a route',
+
+  nearby: (count: number, units: Units) =>
+    `${count.toLocaleString('en-US')} ${count === 1 ? 'camera' : 'cameras'} within ${
+      units === 'metric' ? '1.6 km' : '1 mile'
+    }`,
+  nearbyShort: (count: number) => count.toLocaleString('en-US'),
+
+  locationOff: {
+    title: 'Location is off',
+    body: 'Turn it on to see cameras near you.',
+    action: 'Turn on',
+    actionHint: 'Asks for location access while using the app',
+  },
+
+  attribution: '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap',
+  attributionHint: 'Opens the OpenStreetMap copyright and license page',
+
+  layersSheet: {
+    title: 'Map layers',
+    cameras: 'Cameras',
+    camerasNote: 'Types you turn off are hidden from the map and don’t alert you.',
+    theme: 'Map theme',
+    done: 'Done',
+  },
+
+  /** One camera, as named on its detail sheet. */
+  cameraType: {
+    alpr: 'License plate reader',
+    speed: 'Speed camera',
+    red_light: 'Red-light camera',
+  } satisfies Record<CameraType, string>,
+
+  detail: {
+    facing: 'Facing',
+    facingUnknown: 'Direction not recorded',
+    operator: 'Operator',
+    source: 'Source',
+    sourceValue: 'OpenStreetMap',
+    report: 'Report a missing or wrong camera',
+    reportHint: 'Opens the OpenStreetMap editor in your browser',
+    close: 'Close',
+  },
+
+  /** Eight-point compass words for a facing direction. */
+  compass: [
+    'north',
+    'northeast',
+    'east',
+    'southeast',
+    'south',
+    'southwest',
+    'west',
+    'northwest',
+  ] as const,
+  facingList: (words: string[]) =>
+    words.length <= 1
+      ? (words[0] ?? '')
+      : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`,
+
+  panel: {
+    title: 'Cameras near you',
+    empty: 'No cameras within 5 miles.',
+    emptyMetric: 'No cameras within 8 km.',
+    noLocation: 'Turn on location to see the cameras around you.',
+    loading: 'Loading camera data…',
+    item: (type: string, distance: string, facing?: string) =>
+      facing ? `${type}, ${distance} away, facing ${facing}` : `${type}, ${distance} away`,
+  },
+} as const;

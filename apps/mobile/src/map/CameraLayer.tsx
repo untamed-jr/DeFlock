@@ -1,0 +1,137 @@
+import {
+  GeoJSONSource,
+  Images,
+  Layer,
+  type LngLat,
+  type PressEventWithFeatures,
+} from '@maplibre/maplibre-react-native';
+import type { Camera, CameraType } from '@sightroute/core';
+import { useMemo } from 'react';
+import type { NativeSyntheticEvent } from 'react-native';
+
+import { useTheme } from '../theme/useTheme';
+import {
+  cameraPointFeatures,
+  cameraWedgeFeatures,
+  WEDGE_MIN_ZOOM,
+  type CameraPointFeature,
+} from './cameraFeatures';
+import { CAMERA_GLYPHS, CLUSTER_PROPERTIES, cameraLayerStyles } from './styles';
+
+export interface CameraLayerProps {
+  /** Cameras to show. The map clusters them at lower zooms. */
+  cameras: readonly Camera[];
+  /** Camera types to show; others are hidden. */
+  visibleTypes: readonly CameraType[];
+  /** A single camera was tapped. */
+  onPress?: (camera: Camera) => void;
+  /** A cluster or grid count was tapped; zoom in around `center`. */
+  onPressCluster?: (center: LngLat) => void;
+  /**
+   * Precomputed grid counts shown alongside `cameras` (see `selectViewport`), for views where
+   * feeding every camera would be slow.
+   */
+  aggregates?: readonly CameraPointFeature[];
+  /**
+   * Build direction wedges. They only show from `WEDGE_MIN_ZOOM`, so turn this off when zoomed
+   * out to keep invisible polygons off the bridge. Default true.
+   */
+  showWedges?: boolean;
+  /** Prefix for source and layer ids, when more than one camera layer is on a map. */
+  id?: string;
+}
+
+/**
+ * Cameras on the map: a clustered GeoJSON source of colored markers with a white type glyph,
+ * clusters colored by their main type and labelled with a count, and, zoomed in, a wedge for
+ * each direction a camera faces.
+ */
+export function CameraLayer({
+  cameras,
+  visibleTypes,
+  onPress,
+  onPressCluster,
+  aggregates,
+  showWedges = true,
+  id = 'cameras',
+}: CameraLayerProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => cameraLayerStyles(colors), [colors]);
+
+  const byId = useMemo(() => new Map(cameras.map((c) => [c.id, c])), [cameras]);
+  const points = useMemo(() => {
+    const collection = cameraPointFeatures(cameras, visibleTypes);
+    if (aggregates?.length) collection.features.push(...aggregates);
+    return collection;
+  }, [cameras, visibleTypes, aggregates]);
+  const wedges = useMemo(
+    () => cameraWedgeFeatures(showWedges ? cameras : [], visibleTypes),
+    [cameras, visibleTypes, showWedges],
+  );
+
+  const handlePress = (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
+    const feature = event.nativeEvent.features[0];
+    if (!feature) return;
+    event.stopPropagation();
+    const props = feature.properties ?? {};
+    const camera = typeof props.id === 'string' ? byId.get(props.id) : undefined;
+    if (camera) {
+      onPress?.(camera);
+      return;
+    }
+    if (feature.geometry.type === 'Point') {
+      const [lon, lat] = feature.geometry.coordinates;
+      if (lon !== undefined && lat !== undefined) onPressCluster?.([lon, lat]);
+    }
+  };
+
+  return (
+    <>
+      <Images images={CAMERA_GLYPHS} />
+      <GeoJSONSource id={`${id}-wedges`} data={wedges}>
+        <Layer type="fill" id={`${id}-wedge-fill`} minzoom={WEDGE_MIN_ZOOM} paint={styles.wedge} />
+        <Layer
+          type="line"
+          id={`${id}-wedge-line`}
+          minzoom={WEDGE_MIN_ZOOM}
+          paint={styles.wedgeOutline}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource
+        id={`${id}-points`}
+        data={points}
+        cluster
+        clusterRadius={48}
+        clusterMaxZoom={13}
+        clusterProperties={CLUSTER_PROPERTIES}
+        onPress={handlePress}
+      >
+        <Layer
+          type="circle"
+          id={`${id}-cluster`}
+          filter={styles.clusterFilter}
+          paint={styles.clusterCircle}
+        />
+        <Layer
+          type="symbol"
+          id={`${id}-cluster-label`}
+          filter={styles.clusterFilter}
+          layout={styles.clusterLabel.layout}
+          paint={styles.clusterLabel.paint}
+        />
+        <Layer
+          type="circle"
+          id={`${id}-camera`}
+          filter={styles.singleFilter}
+          paint={styles.cameraCircle}
+        />
+        <Layer
+          type="symbol"
+          id={`${id}-camera-glyph`}
+          filter={styles.singleFilter}
+          layout={styles.cameraGlyph}
+        />
+      </GeoJSONSource>
+    </>
+  );
+}
