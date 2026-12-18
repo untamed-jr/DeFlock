@@ -1,0 +1,148 @@
+import { describe, expect, it, jest } from '@jest/globals';
+import type { PlannedRoutes, ScoredRoute } from '@sightroute/core';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { formatClock, RouteCard } from '../src/components/RouteCard';
+import type { RouteCameraSummary } from '../src/routing/cameraSummary';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+function scored(id: string, durationSeconds: number, cameraCount: number): ScoredRoute {
+  return {
+    id,
+    shape: [
+      { lat: 0, lon: 0 },
+      { lat: 0, lon: 0.1 },
+    ],
+    distanceMeters: 13_196, // 8.2 mi, 13 km
+    durationSeconds,
+    maneuvers: [],
+    summary: '',
+    hits: [],
+    cameraCount,
+  };
+}
+
+const FASTEST = scored('fast', 24 * 60, 9);
+const PRIVATE = scored('private', 29 * 60, 2);
+
+const PRIVACY_PLAN: PlannedRoutes = {
+  routes: [FASTEST, PRIVATE],
+  recommendedId: 'private',
+  mode: 'privacy',
+  avoidedCount: 7,
+  unavoidableCount: 2,
+  baselineCameraCount: 9,
+};
+
+const SIX: RouteCameraSummary = { count: 6, types: ['alpr', 'speed'], hits: [] };
+const NOW = new Date(2026, 11, 18, 17, 0, 0);
+
+describe('RouteCard', () => {
+  it('renders the avoided and unavoidable copy on the Privacy route', async () => {
+    await render(
+      <RouteCard
+        route={PRIVATE}
+        plan={PRIVACY_PLAN}
+        cameras={SIX}
+        units="imperial"
+        selected
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('29 min')).toBeOnTheScreen();
+    expect(screen.getByText('6 cameras')).toBeOnTheScreen();
+    expect(screen.getByText('Avoids 7 of 9 cameras · +5 min')).toBeOnTheScreen();
+    expect(screen.getByText('2 cameras can’t be avoided on this trip')).toBeOnTheScreen();
+    expect(screen.getByText('Privacy route')).toBeOnTheScreen();
+    const arrive = formatClock(new Date(NOW.getTime() + 29 * 60 * 1000));
+    expect(screen.getByText(`8.2 mi · Arrive ${arrive}`)).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { checked: true })).toBeOnTheScreen();
+  });
+
+  it('says a single camera can’t be avoided', async () => {
+    await render(
+      <RouteCard
+        route={PRIVATE}
+        plan={{ ...PRIVACY_PLAN, unavoidableCount: 1, avoidedCount: 8 }}
+        cameras={{ count: 1, types: ['alpr'], hits: [] }}
+        units="metric"
+        selected={false}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('1 camera')).toBeOnTheScreen();
+    expect(screen.getByText('1 camera can’t be avoided on this trip')).toBeOnTheScreen();
+    expect(screen.getByText(/^13 km/)).toBeOnTheScreen();
+  });
+
+  it('shows no avoidance copy on the fastest route or with Privacy route off', async () => {
+    await render(
+      <RouteCard
+        route={FASTEST}
+        plan={PRIVACY_PLAN}
+        cameras={SIX}
+        units="imperial"
+        selected={false}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('Fastest')).toBeOnTheScreen();
+    expect(screen.queryByText(/^Avoids/)).toBeNull();
+    expect(screen.queryByText(/can’t be avoided/)).toBeNull();
+
+    await render(
+      <RouteCard
+        route={FASTEST}
+        plan={{ ...PRIVACY_PLAN, mode: 'fastest', recommendedId: 'fast', unavoidableCount: 9 }}
+        cameras={SIX}
+        units="imperial"
+        selected
+        now={NOW}
+      />,
+    );
+    expect(screen.queryByText(/can’t be avoided/)).toBeNull();
+    expect(screen.queryByText('Privacy route')).toBeNull();
+  });
+
+  it('says "no extra time" and "No cameras" when that is the case', async () => {
+    const free = scored('free', 24 * 60, 0);
+    await render(
+      <RouteCard
+        route={free}
+        plan={{
+          routes: [free],
+          recommendedId: 'free',
+          mode: 'privacy',
+          avoidedCount: 3,
+          unavoidableCount: 0,
+          baselineCameraCount: 3,
+        }}
+        cameras={{ count: 0, types: [], hits: [] }}
+        units="imperial"
+        selected
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('Avoids 3 of 3 cameras · no extra time')).toBeOnTheScreen();
+    expect(screen.getByText('No cameras')).toBeOnTheScreen();
+  });
+
+  it('selects the route when pressed', async () => {
+    const onPress = jest.fn();
+    await render(
+      <RouteCard
+        route={FASTEST}
+        plan={PRIVACY_PLAN}
+        cameras={SIX}
+        units="imperial"
+        selected={false}
+        onPress={onPress}
+        now={NOW}
+      />,
+    );
+    await fireEvent.press(screen.getByRole('radio'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});

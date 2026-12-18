@@ -1,0 +1,304 @@
+import type { PlannedRoutes, ScoredRoute } from '@sightroute/core';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Button } from '../components/Button';
+import { IconButton } from '../components/IconButton';
+import { RouteCard } from '../components/RouteCard';
+import { Toggle } from '../components/Toggle';
+import { useCameraIndex } from '../data/useCameraIndex';
+import { strings } from '../i18n';
+import { routingStrings } from '../i18n/routing';
+import { AdaptiveShell } from '../layout/AdaptiveShell';
+import { computeShellLayout } from '../layout/shellLayout';
+import { useLayoutMode } from '../layout/useLayoutMode';
+import { EMPTY_SUMMARY, summarizeRouteCameras } from '../routing/cameraSummary';
+import { requestForegroundLocation } from '../routing/location';
+import { RoutePreviewMap } from '../routing/RoutePreviewMap';
+import { usePlannedRoutes, type PlanError } from '../routing/usePlannedRoutes';
+import { useSettings } from '../state/settings';
+import { useTrip } from '../state/trip';
+import { useTheme } from '../theme/useTheme';
+
+const t = routingStrings.route;
+
+/** The tallest the bottom panel gets on a phone, as a share of the window. */
+const OVERLAY_MAX_SHARE = 0.62;
+const NO_ROUTES: ScoredRoute[] = [];
+
+function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
+function Skeleton() {
+  const { colors, radius, spacing, typography } = useTheme();
+  const bar = (width: number | `${number}%`, height: number) => (
+    <View style={{ width, height, borderRadius: 6, backgroundColor: colors.surfaceRaised }} />
+  );
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={t.loading}
+      accessibilityState={{ busy: true }}
+      style={{ gap: spacing.xs }}
+      testID="route-skeleton"
+    >
+      <View style={[styles.row, { gap: spacing.xs }]}>
+        <ActivityIndicator color={colors.accentText} />
+        <Text style={[typography.body, { color: colors.textSecondary }]}>{t.loading}</Text>
+      </View>
+      {[0, 1].map((i) => (
+        <View
+          key={i}
+          style={{
+            gap: spacing.xs,
+            padding: spacing.sm,
+            borderRadius: radius.md,
+            backgroundColor: colors.surface,
+          }}
+        >
+          {bar('40%', 28)}
+          {bar('70%', 16)}
+          {bar('55%', 16)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function PlanProblem({ error, onRetry }: { error: PlanError; onRetry: () => void }) {
+  const { colors, spacing, typography } = useTheme();
+  const [title, body] =
+    error === 'no_route'
+      ? [t.noRouteTitle, t.noRouteBody]
+      : error === 'no_location'
+        ? [t.noLocationTitle, t.noLocationBody]
+        : [t.unavailableTitle, t.unavailableBody];
+
+  const onTurnOnLocation = async () => {
+    const granted = await requestForegroundLocation(() => Linking.openSettings());
+    if (granted) onRetry();
+  };
+
+  return (
+    <View style={{ gap: spacing.sm }} testID={`route-error-${error}`}>
+      <View style={{ gap: spacing.xxs }} accessible accessibilityRole="alert">
+        <Text style={[typography.heading, { color: colors.text }]}>{title}</Text>
+        <Text style={[typography.body, { color: colors.textSecondary }]}>{body}</Text>
+      </View>
+      {error === 'no_location' ? (
+        <Button label={t.turnOnLocation} icon="locate" onPress={onTurnOnLocation} />
+      ) : null}
+      {error === 'unavailable' ? (
+        <Button label={t.retry} variant="secondary" onPress={onRetry} />
+      ) : null}
+      {error === 'no_location' ? (
+        <Button label={t.retry} variant="ghost" onPress={onRetry} />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Route preview: 1–3 routes to the chosen place, a Privacy route switch, and Go. Cards sit in
+ * the adaptive panel (a bottom sheet on phones, a side or lower pane on foldables and tablets),
+ * the map in the rest.
+ */
+export default function RoutePreviewScreen() {
+  const destination = useTrip((s) => s.destination);
+
+  // Opened without a destination (or it was cleared): go pick one. Only while this screen is
+  // focused, so clearing the trip from a screen above this one never redirects that screen.
+  useFocusEffect(
+    useCallback(() => {
+      if (!destination) router.replace('/search');
+    }, [destination]),
+  );
+
+  if (!destination) return null;
+  return <RoutePreview />;
+}
+
+function RoutePreview() {
+  const destination = useTrip((s) => s.destination)!;
+  const { colors, radius, spacing, typography } = useTheme();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const mode = useLayoutMode();
+  const arrangement = computeShellLayout(mode, window, true).arrangement;
+  const overlay = arrangement === 'overlay';
+
+  const units = useSettings((s) => s.units);
+  const alertTypes = useSettings((s) => s.alertTypes);
+  const avoidEnforcement = useSettings((s) => s.avoidEnforcementCameras);
+  const [privacy, setPrivacy] = useState(() => useSettings.getState().privacyRouteDefault);
+  const { index } = useCameraIndex();
+
+  const { data, error, loading, retry } = usePlannedRoutes(destination, privacy);
+
+  // The user's pick holds only for the plan it was made on; a new plan starts on its recommendation.
+  const [picked, setPicked] = useState<{ plan?: PlannedRoutes; id?: string }>({});
+  const selectedId = picked.plan === data && picked.id ? picked.id : data?.recommendedId;
+  const select = (id: string) => setPicked({ plan: data, id });
+
+  const summaries = useMemo(
+    () =>
+      new Map((data?.routes ?? []).map((r) => [r.id, summarizeRouteCameras(r, index, alertTypes)])),
+    [data, index, alertTypes],
+  );
+  const selectedHits = summaries.get(selectedId ?? '')?.hits ?? EMPTY_SUMMARY.hits;
+
+  const [panelHeight, setPanelHeight] = useState(0);
+  const onPanelLayout = (e: LayoutChangeEvent) => setPanelHeight(e.nativeEvent.layout.height);
+
+  const onGo = () => {
+    if (!data || !selectedId) return;
+    const trip = useTrip.getState();
+    trip.setPlanned(data, privacy);
+    trip.selectRoute(selectedId);
+    router.push('/navigate');
+  };
+
+  const mapInsets = {
+    top: insets.top,
+    bottom: overlay ? panelHeight : arrangement === 'stacked' ? 0 : insets.bottom,
+    left: arrangement === 'side' ? 0 : insets.left,
+    right: insets.right,
+  };
+
+  const map = (
+    <RoutePreviewMap
+      routes={data?.routes ?? NO_ROUTES}
+      selectedId={selectedId}
+      cameraHits={selectedHits}
+      destination={destination}
+      onSelectRoute={select}
+      insets={mapInsets}
+    />
+  );
+
+  let body: ReactNode;
+  if (loading) body = <Skeleton />;
+  else if (error) body = <PlanProblem error={error} onRetry={retry} />;
+  else if (data) {
+    body = (
+      <View accessibilityRole="radiogroup" style={{ gap: spacing.xs }}>
+        {data.routes.map((route) => (
+          <RouteCard
+            key={route.id}
+            route={route}
+            plan={data}
+            cameras={summaries.get(route.id) ?? EMPTY_SUMMARY}
+            units={units}
+            selected={route.id === selectedId}
+            onPress={() => select(route.id)}
+            testID={`route-card-${route.id}`}
+          />
+        ))}
+      </View>
+    );
+  }
+
+  const panel = (
+    <View
+      onLayout={onPanelLayout}
+      style={[
+        {
+          backgroundColor: colors.background,
+          paddingHorizontal: spacing.sm,
+          paddingBottom: insets.bottom + spacing.xs,
+          gap: spacing.sm,
+        },
+        overlay
+          ? {
+              maxHeight: window.height * OVERLAY_MAX_SHARE,
+              paddingTop: spacing.sm,
+              borderTopLeftRadius: radius.md + 6,
+              borderTopRightRadius: radius.md + 6,
+            }
+          : {
+              flex: 1,
+              paddingTop: (arrangement === 'stacked' ? 0 : insets.top) + spacing.xs,
+              paddingLeft: arrangement === 'side' ? insets.left + spacing.sm : spacing.sm,
+            },
+      ]}
+      testID="route-panel"
+    >
+      <View style={[styles.row, { gap: spacing.xs }]}>
+        <View style={styles.flex}>
+          <Text style={[typography.overline, styles.upper, { color: colors.textSecondary }]}>
+            {t.to}
+          </Text>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={[typography.heading, { color: colors.text }]}
+          >
+            {destination.name}
+          </Text>
+          {destination.label !== destination.name ? (
+            <Text numberOfLines={1} style={[typography.caption, { color: colors.textSecondary }]}>
+              {destination.label}
+            </Text>
+          ) : null}
+        </View>
+        <IconButton icon="close" accessibilityLabel={strings.common.back} onPress={goBack} />
+      </View>
+
+      <View
+        style={[
+          styles.toggleCard,
+          { borderRadius: radius.md, backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <Toggle
+          label={t.privacyRoute}
+          description={avoidEnforcement ? t.privacyRouteHintAll : t.privacyRouteHint}
+          value={privacy}
+          onValueChange={setPrivacy}
+          testID="privacy-route-toggle"
+        />
+      </View>
+
+      <ScrollView
+        style={overlay ? styles.shrink : styles.flex}
+        contentContainerStyle={{ gap: spacing.xs }}
+        showsVerticalScrollIndicator={false}
+      >
+        {body}
+      </ScrollView>
+
+      <Button
+        label={t.go}
+        icon="drive"
+        accessibilityHint={t.goHint}
+        disabled={!data || !selectedId || loading}
+        onPress={onGo}
+        testID="route-go"
+      />
+    </View>
+  );
+
+  return <AdaptiveShell map={map} panel={panel} />;
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center' },
+  flex: { flex: 1 },
+  shrink: { flexShrink: 1, flexGrow: 0 },
+  upper: { textTransform: 'uppercase' },
+  toggleCard: { borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+});
