@@ -3,8 +3,14 @@
 Google's form works differently from Apple's label. Data that leaves the device must be **entered
 in the form even when it is only processed ephemerally**. Data that is processed ephemerally is
 then **not shown** in the store listing's Data safety section. The answers below enter the two
-data types the relay passes on, mark them ephemeral, and should produce a listing that shows no
-data collected and no data shared. The data flows are described in `docs/privacy-data-flows.md`.
+data types the relay passes on. The routing provider, Geoapify, keeps request data for up to about
+24 hours, so they are **not** marked ephemeral, and the listing will show location and search
+history as collected (optional, for app functionality) and no data shared. The data flows are
+described in `docs/privacy-data-flows.md`.
+
+Until 2026-12-18 this page marked both types ephemeral, on the condition that the provider did not
+keep request content. The switch from Stadia Maps to Geoapify settled that condition the other
+way (see the last section).
 
 Source: Google's [Data safety help page](https://support.google.com/googleplay/android-developer/answer/10787469),
 read 2026-12-18.
@@ -30,12 +36,12 @@ read 2026-12-18.
 
 ### Data collection and security
 
-| Question                                                              | Answer                                                                        | Reasoning                                                                                                                                    |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does your app collect or share any of the required user data types?   | **Yes**                                                                       | Route endpoints and search text leave the device through the relay. They are processed ephemerally, but Google still wants them in the form. |
-| Is all of the user data collected by your app encrypted in transit?   | **Yes**                                                                       | The app talks to the relay, OpenFreeMap and GitHub Pages over HTTPS only; the relay calls Stadia over HTTPS.                                 |
-| Which account creation methods does your app support?                 | **My app does not allow users to create an account**                          | No accounts.                                                                                                                                 |
-| Do you provide a way for users to request that their data is deleted? | **No** (or the "data is not retained" explanation if Play Console offers one) | Nothing is retained off the device. On-device data can be cleared in Settings → Clear recent searches & favorites.                           |
+| Question                                                              | Answer                                                                        | Reasoning                                                                                                                                                        |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does your app collect or share any of the required user data types?   | **Yes**                                                                       | Route endpoints and search text leave the device through the relay, and the provider keeps them for up to about a day.                                           |
+| Is all of the user data collected by your app encrypted in transit?   | **Yes**                                                                       | The app talks to the relay, OpenFreeMap and GitHub Pages over HTTPS only; the relay calls Geoapify over HTTPS.                                                   |
+| Which account creation methods does your app support?                 | **My app does not allow users to create an account**                          | No accounts.                                                                                                                                                     |
+| Do you provide a way for users to request that their data is deleted? | **No** (or the "data is not retained" explanation if Play Console offers one) | We retain nothing off the device, and Geoapify's copy expires within about a day. On-device data can be cleared in Settings → Clear recent searches & favorites. |
 
 ### Data types
 
@@ -43,12 +49,12 @@ Mark these two types as collected. Leave every other type unchecked.
 
 **Location → Precise location**
 
-| Question                            | Answer                                                                                                    |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Collected / shared                  | Collected: Yes. Shared: **No** (the relay and Stadia are service providers working on our instructions).  |
-| Is this data processed ephemerally? | **Yes**                                                                                                   |
-| Is collection required or optional? | **Optional**: only sent when the user asks for a route. The map, camera layer and alerts work without it. |
-| Why is it collected?                | **App functionality**                                                                                     |
+| Question                            | Answer                                                                                                     |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Collected / shared                  | Collected: Yes. Shared: **No** (the relay and Geoapify are service providers working on our instructions). |
+| Is this data processed ephemerally? | **No** (Geoapify keeps request data for up to about 24 hours)                                              |
+| Is collection required or optional? | **Optional**: only sent when the user asks for a route. The map, camera layer and alerts work without it.  |
+| Why is it collected?                | **App functionality**                                                                                      |
 
 **App activity → In-app search history** ("Information about what a user has searched for in
 your app")
@@ -56,7 +62,7 @@ your app")
 | Question                            | Answer                                                        |
 | ----------------------------------- | ------------------------------------------------------------- |
 | Collected / shared                  | Collected: Yes. Shared: **No** (service providers, as above). |
-| Is this data processed ephemerally? | **Yes**                                                       |
+| Is this data processed ephemerally? | **No** (as above)                                             |
 | Is collection required or optional? | **Optional**: search is a feature the user chooses to use.    |
 | Why is it collected?                | **App functionality**                                         |
 
@@ -77,12 +83,14 @@ your app")
   public files (map tiles and the nationwide camera dataset). We receive nothing, and OpenFreeMap
   says its access logs hold "No IP addresses and no URLs". The privacy policy discloses both.
 
-## Condition to keep these answers true
+## Condition behind these answers
 
-"Processed ephemerally" holds while the relay keeps no logs and Stadia does not retain request
-content. Stadia's privacy policy says it processes API data as a processor under its Data
-Processing Addendum, which fits Google's service provider exemption for **sharing**. It does not
-say how long API request logs are kept. If the owner learns that Stadia keeps request content
-(`docs/owner-setup.md`, Stadia step), answer **No** to "processed ephemerally" for both types.
-They would then appear in the listing as collected, optional, for app functionality, and not
-shared.
+"Processed ephemerally" would need the relay to keep no logs (it keeps none) **and** the provider
+not to retain request content. [Geoapify's privacy policy](https://www.geoapify.com/privacy-policy/)
+(read 2026-12-18) says it stores each request's body, headers, IP address (for us, Cloudflare's)
+and timestamp for access control and usage counting, and that data for successful requests is
+"generally" held for no longer than 24 hours. That is longer than "necessary to service the
+specific request in real-time", so both types are answered **not** ephemeral. Geoapify processes
+the data on our behalf to serve our requests, which fits Google's service provider exemption, so
+the data is still **not shared**. If Geoapify confirms in writing that request content is not
+kept beyond serving the request, the answers can go back to "processed ephemerally: Yes".

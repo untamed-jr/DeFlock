@@ -14,8 +14,9 @@ doc should be fixed.
    to 0.01° go out, through a relay that keeps nothing.
 3. **Keep working when the network doesn't.** The map's camera layer and alerts run from a
    bundled or cached dataset; only routing and search need the relay.
-4. **Don't lock in a provider.** The relay speaks the Valhalla and Pelias API shapes, so Stadia
-   Maps can be swapped for self-hosted Valhalla.
+4. **Don't lock in a provider.** The app speaks only the Valhalla and Pelias API shapes. The relay
+   translates them for Geoapify, the live provider, and can instead pass them through to a
+   self-hosted Valhalla and Pelias (`PROVIDER` in `workers/relay/wrangler.toml`).
 5. **Thin UI over tested logic.** Everything that can be pure TypeScript lives in `packages/core`
    with unit tests. The app is a UI over it.
 
@@ -38,14 +39,14 @@ apps/mobile/                Expo SDK 58 app (React Native, expo-router)
   modules/fold-posture/     Local Expo module: hinge and posture (Android WindowManager, iOS 27.1 SDK)
 packages/core/              Pure TS: geo, polyline, spatial index, direction, matching, planner,
                             progress, alerts, Valhalla/Pelias adapters, dataset codec, formatting
-workers/relay/              Cloudflare Worker: /v1/route, /v1/autocomplete, /v1/search, /v1/reverse (not used by the app yet), /v1/health
+workers/relay/              Cloudflare Worker: /v1/route, /v1/autocomplete, /v1/search, /v1/reverse (not used by the app yet), /v1/health; Geoapify by default
 tools/camera-data/          CLI: Overpass → normalize → validate → cameras.v1.json + manifest.json
                             (site/data/, and with --app-snapshot the copy bundled in the app)
 site/                       Static GitHub Pages site: landing, privacy, terms, support, data/
 store/                      Store listings, review notes, privacy answers, screenshot specs
 brand/                      Logo and icon sources (SVG)
 docs/                       This page, owner setup, release process, privacy data flows, spec and plan
-.github/workflows/          ci, pages, camera-data, relay-deploy, release-please, eas-build
+.github/workflows/          ci, pages, camera-data, relay-deploy, relay-smoke, release-please, eas-build
 ```
 
 ## Module responsibilities
@@ -54,7 +55,7 @@ docs/                       This page, owner setup, release process, privacy dat
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `packages/core`     | Types (`Camera`, `Route`, `Place`…), haversine and bearing math, polyline codec, `CameraIndex` grid index, `isRelevantToTravel`, `camerasOnRoute`, `planRoutes`, `snapToRoute`, `createOffRouteDetector`, `createAlertEngine`, Valhalla/Pelias request and response adapters, `roundForPrivacy`, compact dataset codec, distance and duration formatting | Any I/O, React, or platform API                       |
 | `apps/mobile`       | UI, permissions, location updates, audio and speech, haptics, file cache, persistence, layout                                                                                                                                                                                                                                                            | Business logic that could be pure (that goes in core) |
-| `workers/relay`     | Auth by app token (every endpoint except `/v1/health`), input limits, rounding bias coordinates, adding `boundary.country=US`, adding the upstream API key, rate limiting (Workers Rate Limiting binding, keyed by a hash of the IP), `cache-control: no-store`                                                                                          | Logging, storage, forwarding client headers or IPs    |
+| `workers/relay`     | Auth by app token (every endpoint except `/v1/health`), input limits, rounding bias coordinates, adding the US filter, adding the upstream API key, translating Valhalla/Pelias to and from Geoapify, rate limiting (Workers Rate Limiting binding, keyed by a hash of the IP), `cache-control: no-store`                                                | Logging, storage, forwarding client headers or IPs    |
 | `tools/camera-data` | Querying Overpass, normalizing OSM tags to `Camera`, skipping malformed elements, deduping, writing the dataset and manifest with counts and SHA-256                                                                                                                                                                                                     | Serving data (GitHub Pages does)                      |
 | `site/`             | Public pages and hosting the dataset                                                                                                                                                                                                                                                                                                                     | Tracking of any kind: no analytics, no external fonts |
 
@@ -76,7 +77,7 @@ flowchart LR
     App <--> Store
   end
   App -- "route endpoints, search text<br/>(bias rounded to 0.01°)" --> Relay["Cloudflare Worker relay<br/>no logs, headers stripped"]
-  Relay -- "API key added" --> Stadia["Stadia Maps<br/>Valhalla routing, Pelias search"]
+  Relay -- "API key added,<br/>translated" --> Geoapify["Geoapify<br/>routing and search"]
   App -- "tile requests" --> OFM["OpenFreeMap tiles"]
   GHA["Nightly GitHub Action"] -- Overpass query --> OSM[("OpenStreetMap<br/>Overpass API")]
   GHA -- "cameras.v1.json + manifest" --> Pages["GitHub Pages"]
@@ -141,6 +142,10 @@ flowchart TD
   count.
 - By default the loop avoids ALPRs only. The setting "Also avoid speed & red-light cameras" adds
   them. Speed and red-light cameras always alert.
+- The planner asks for 2 alternates, but Geoapify returns one route per request, so with the live
+  relay each response has a single route. A normal route preview therefore shows one route; a
+  Privacy route compares the fastest route with the ones found while avoiding cameras. A
+  self-hosted Valhalla (`PROVIDER = "valhalla"`) still returns alternates.
 - It stops after 3 rounds. In dense areas it returns the best route found with
   `unavoidableCount > 0` instead of failing, and the route card says "N cameras can't be avoided
   on this trip".
@@ -216,6 +221,7 @@ a device, is [background-location.md](background-location.md). In short:
 | `ci.yml` (CI)        | push to `main`, pull requests, manual                                                  | `npm run check`; a JS bundle export for iOS and Android; on `main` and manual runs only, an Android debug build and an iOS simulator build (Xcode 27.1) |
 | `camera-data.yml`    | nightly at 07:17 UTC, manual                                                           | Calls `pages.yml` so the dataset is rebuilt and published                                                                                               |
 | `pages.yml` (Pages)  | push to `main` touching `site/`, `tools/camera-data/`, `dataset.ts`, manual, or called | Builds the dataset from OpenStreetMap (falling back to the bundled snapshot), then deploys the site and data to GitHub Pages                            |
+| `relay-smoke.yml`    | manual                                                                                 | Calls the deployed relay like the app does (routes, no-route, autocomplete, reverse) and checks the answers parse; prints summaries only                |
 | `relay-deploy.yml`   | manual                                                                                 | Typecheck and test the relay, then `wrangler deploy` (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`)                                         |
 | `release-please.yml` | push to `main`, manual                                                                 | Release PR, tags, GitHub Releases                                                                                                                       |
 | `eas-build.yml`      | manual                                                                                 | Android on EAS cloud; iOS on GitHub's `xcode-27` runner with `eas build --local`                                                                        |

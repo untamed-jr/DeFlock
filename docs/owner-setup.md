@@ -22,12 +22,19 @@ Done:
 - ✅ **Default branch is `main`**, and **head branches are deleted automatically** after a pull
   request is merged (step 3.1).
 - ✅ **Google Play Console organization account created.**
-- ✅ **Stadia Maps** (step 5): account and "Sightroute relay" property made; the plan and logging
-  questions were emailed to Stadia on 2026-12-18 (answer pending).
 - ✅ **Cloudflare** (steps 4 and 6): a separate **Sightroute** account; `CLOUDFLARE_ACCOUNT_ID` and
   `CLOUDFLARE_API_TOKEN` saved in GitHub; the relay is deployed at
   `https://sightroute-relay.sightroute.workers.dev` with `UPSTREAM_API_KEY` and `APP_TOKEN` set;
   `EXPO_PUBLIC_RELAY_TOKEN` (secret) and `EXPO_PUBLIC_RELAY_URL` (variable) saved in GitHub.
+  `UPSTREAM_API_KEY` still holds the Stadia key, which the new relay code can't use (see below).
+
+Changed:
+
+- 🔁 **Routing and search moved from Stadia Maps to Geoapify** (2026-12-18). Stadia's terms don't
+  allow calling its API through a relay like ours; Geoapify's free plan allows commercial use and
+  a server-side relay. The relay code now talks to Geoapify. The Stadia account isn't needed any
+  more (you can close it), and the email to Stadia no longer matters. Step 5 is now the Geoapify
+  account.
 - ✅ **Expo** (step 7, first part): account, **sightroute** organization, `sightroute-builder`
   robot with a token, and the project (ID `00832563-e4f9-4717-92fe-c7fba3a1d3c6`, now in
   `app.config.ts`).
@@ -38,54 +45,53 @@ Waiting on someone else:
   create the Play app record (step 10, Play half) or use the testing tracks (step 14). Nothing to
   do but wait; check the Play Console for emails or requests for documents.
 
-Not started: the rest of step 3 (3.3 to 3.8), the rest of Expo (7.4 and 7.5), credentials (11),
-builds (12) and testing (13, 14).
+Not started: the Geoapify key (5), swapping it into the relay (6.1), the rest of step 3 (3.3 to
+3.8), the rest of Expo (7.4 and 7.5), credentials (11), builds (12) and testing (13, 14).
 
 ### What to do next, in order
 
-1. **Rest of step 3**: workflow permissions, private vulnerability reporting, About box,
+1. **Step 5: make a Geoapify account and API key.** About 10 minutes.
+2. **Step 6.1: swap the key into the relay, deploy, then run the smoke test**, in that order.
+   Until the Geoapify key is in place, a relay deployed from the new code answers every route and
+   search with "temporarily unavailable".
+3. **Rest of step 3**: workflow permissions, private vulnerability reporting, About box,
    squash merging, labels. Add the Actions secrets as you get them.
-2. **Step 5, first part: email Stadia now**, before you build anything else, because their answer
-   can take days. The store privacy answers depend on it.
-3. **Step 4**: Cloudflare account and API token.
-4. **Step 6**: relay secrets and deploy. This gives you `EXPO_PUBLIC_RELAY_URL` and
-   `EXPO_PUBLIC_RELAY_TOKEN`.
-5. **Step 7**: Expo account, project and token, plus the relay values on expo.dev.
-6. **Rest of step 10**: copy the **Apple ID** number from App Store Connect → App Information
+4. **Step 7**: the rest of Expo, plus the relay values on expo.dev.
+5. **Rest of step 10**: copy the **Apple ID** number from App Store Connect → App Information
    and send it to the lead, so it goes into `apps/mobile/eas.json` (`submit.production.ios.ascAppId`).
    Fill in the App Store listing and App Privacy from `store/`. If Play verification has finished,
    create the Play app record too.
-7. **Step 11**: signing credentials and submission keys (needs the Expo account and the Apple
+6. **Step 11**: signing credentials and submission keys (needs the Expo account and the Apple
    Account).
-8. **Step 12**: first builds. Start with Android `preview`, then `production` with submit.
-9. **Step 13**: TestFlight. This is the first thing testers can use.
-10. **Step 14**: Play testing tracks, once Google has verified you.
-11. **Steps 15 and 16** are optional and can happen any time.
+7. **Step 12**: first builds. Start with Android `preview`, then `production` with submit.
+8. **Step 13**: TestFlight. This is the first thing testers can use.
+9. **Step 14**: Play testing tracks, once Google has verified you.
+10. **Steps 15 and 16** are optional and can happen any time.
 
 ## Summary
 
-| #   | Step                                           | Status                   | Cost                             | Your time | Waiting                                   |
-| --- | ---------------------------------------------- | ------------------------ | -------------------------------- | --------- | ----------------------------------------- |
-| 0   | Change the repo default branch to `main`       | ✅ done                  | $0                               | done      | n/a                                       |
-| 1   | Check the website and domain-email requirement | ✅ done for Apple        | $0, or a domain                  | 15 min    | n/a                                       |
-| 2   | Get a D-U-N-S number for the LLC               | ✅ done for Apple        | $0                               | 15 min    | n/a                                       |
-| 3   | GitHub repository settings                     | partly: 3.1 and 3.2 done | $0                               | 20 min    | n/a                                       |
-| 4   | Cloudflare account and API token               | ✅ done                  | $0 (Workers Free)                | 15 min    | n/a                                       |
-| 5   | Stadia Maps account and questions              | ✅ asked                 | $0 to start; $20/month if needed | 15 min    | Stadia's reply                            |
-| 6   | Set the relay's secrets and deploy it          | ✅ done                  | $0                               | 15 min    | n/a                                       |
-| 7   | Expo account, project and token                | in progress              | $0 (Free plan)                   | 30 min    | n/a                                       |
-| 8   | Apple Developer Program (organization)         | ✅ done                  | $99/year                         | done      | n/a                                       |
-| 9   | Google Play Console (organization)             | account made, verifying  | $25 once                         | done      | Google's verification, up to several days |
-| 10  | Create the app records in both stores          | Apple done; Play blocked | $0                               | 30 min    | Play record waits for verification        |
-| 11  | Signing credentials and submission keys        | to do (after 7)          | $0                               | 45 min    | n/a                                       |
-| 12  | First builds                                   | to do                    | $0                               | 15 min    | about 30–90 min of build time             |
-| 13  | TestFlight: internal, then a public link       | to do                    | $0                               | 30 min    | Beta App Review, often about a day        |
-| 14  | Play: internal, then closed testing            | blocked on 9             | $0                               | 30 min    | Play review for closed testing            |
-| 15  | Optional: token so CI runs on release PRs      | optional                 | $0                               | 10 min    | n/a                                       |
-| 16  | Connect your Mac to a Claude Code session      | optional                 | $0                               | 10 min    | n/a                                       |
+| #   | Step                                           | Status                   | Cost              | Your time | Waiting                                   |
+| --- | ---------------------------------------------- | ------------------------ | ----------------- | --------- | ----------------------------------------- |
+| 0   | Change the repo default branch to `main`       | ✅ done                  | $0                | done      | n/a                                       |
+| 1   | Check the website and domain-email requirement | ✅ done for Apple        | $0, or a domain   | 15 min    | n/a                                       |
+| 2   | Get a D-U-N-S number for the LLC               | ✅ done for Apple        | $0                | 15 min    | n/a                                       |
+| 3   | GitHub repository settings                     | partly: 3.1 and 3.2 done | $0                | 20 min    | n/a                                       |
+| 4   | Cloudflare account and API token               | ✅ done                  | $0 (Workers Free) | 15 min    | n/a                                       |
+| 5   | Geoapify account and API key                   | to do (replaces Stadia)  | $0 (Free plan)    | 10 min    | n/a                                       |
+| 6   | Set the relay's secrets and deploy it          | done; redo the key (6.1) | $0                | 15 min    | n/a                                       |
+| 7   | Expo account, project and token                | in progress              | $0 (Free plan)    | 30 min    | n/a                                       |
+| 8   | Apple Developer Program (organization)         | ✅ done                  | $99/year          | done      | n/a                                       |
+| 9   | Google Play Console (organization)             | account made, verifying  | $25 once          | done      | Google's verification, up to several days |
+| 10  | Create the app records in both stores          | Apple done; Play blocked | $0                | 30 min    | Play record waits for verification        |
+| 11  | Signing credentials and submission keys        | to do (after 7)          | $0                | 45 min    | n/a                                       |
+| 12  | First builds                                   | to do                    | $0                | 15 min    | about 30–90 min of build time             |
+| 13  | TestFlight: internal, then a public link       | to do                    | $0                | 30 min    | Beta App Review, often about a day        |
+| 14  | Play: internal, then closed testing            | blocked on 9             | $0                | 30 min    | Play review for closed testing            |
+| 15  | Optional: token so CI runs on release PRs      | optional                 | $0                | 10 min    | n/a                                       |
+| 16  | Connect your Mac to a Claude Code session      | optional                 | $0                | 10 min    | n/a                                       |
 
-Running costs at launch: Apple $99/year, Google $25 once, Stadia $0 or $20/month. Everything
-else starts free.
+Running costs at launch: Apple $99/year, Google $25 once, Geoapify $0 (or $59/month for the
+"API 10" plan if 3,000 credits a day stop being enough). Everything else starts free.
 
 ---
 
@@ -205,32 +211,31 @@ per month if the app ever outgrows it
 5. Copy your **Account ID** (Workers & Pages → Overview, in the right-hand column) and save it as
    the GitHub secret **`CLOUDFLARE_ACCOUNT_ID`**. The deploy workflow needs both secrets.
 
-## 5. Stadia Maps account (routing and search)
+## 5. Geoapify account and API key (routing and search)
 
-> **Send the email in step 2 of this section early.** Stadia's answer can take days and the
-> store privacy answers depend on it.
+**Cost:** $0. The Free plan gives 3,000 credits a day and up to 5 requests a second, and allows
+commercial apps in production as long as they show the required credit
+([Geoapify: pricing](https://www.geoapify.com/pricing/)). The app already shows "Powered by
+Geoapify" next to routes and search results, and the OpenStreetMap credit. If the app outgrows
+the Free plan, "API 10" is $59/month for 10,000 credits a day. **Time:** 10 minutes.
 
-**Cost:** $0 for development on the Free plan. If the Free plan doesn't cover a public app, the
-**Starter plan is $20/month** with 1,000,000 credits
-([Stadia: pricing](https://stadiamaps.com/pricing/)). **Time:** 15 minutes, plus waiting for
-Stadia's answer.
+What a credit buys: a normal route costs 1 credit, a Privacy route up to 7 (the app asks again up
+to three times, avoiding cameras), and each search costs 1 (the app waits for a pause in typing
+before it searches).
 
-1. Sign up at [client.stadiamaps.com](https://client.stadiamaps.com/signup/) and create a
-   property (for example "Sightroute relay"). Copy its **API key**.
-2. Stadia's pricing page says the Free plan does not allow commercial use. Sightroute is free,
-   open source and donation-supported, which may or may not count. **Ask Stadia before launch**
-   through [their contact page](https://stadiamaps.com/contact/). Suggested message:
+1. Open [myprojects.geoapify.com](https://myprojects.geoapify.com/) and sign up. No credit card
+   is needed.
+2. Create a new project, for example **Sightroute relay**.
+3. Open the project's **API Keys** section. Geoapify makes one key automatically. Copy it.
+4. Leave the key's optional restrictions (allowed IP addresses, HTTP referrers, origins) empty.
+   The relay calls Geoapify from Cloudflare's servers, whose addresses change, and it sends no
+   referrer or origin, so a restriction would block it.
+5. Keep the key private: it goes into the relay in step 6.1, never into the app.
 
-   > Sightroute is a free, open-source (Apache-2.0) navigation app with no ads, accounts or in-app
-   > purchases, supported only by optional donations on its website. It calls your routing
-   > (Valhalla) and geocoding APIs from a Cloudflare Worker. 1) Does it qualify for the Free plan,
-   > or should we be on Starter? 2) For API requests, do you log or retain request content
-   > (coordinates, search text) or IP addresses, and for how long? Our worker sends no end-user
-   > IPs or identifiers.
-
-3. If they say Starter, upgrade before the public 1.0.0 launch. Testing on the Free plan is fine.
-4. Keep their answer to question 2: the App Store privacy label and Play Data safety answers
-   depend on it (`store/privacy-labels.md`, `store/data-safety.md`).
+Geoapify's [privacy policy](https://www.geoapify.com/privacy-policy/) says it keeps request data
+for successful requests generally no longer than 24 hours. Because of that, the store privacy
+answers declare route points and search text as collected but not linked to you
+(`store/privacy-labels.md`, `store/data-safety.md`).
 
 ## 6. Set the relay's secrets and deploy it
 
@@ -243,7 +248,7 @@ The relay needs two secrets
 ```bash
 cd workers/relay
 npx wrangler login                          # opens the browser once
-npx wrangler secret put UPSTREAM_API_KEY    # paste the Stadia API key from step 5
+npx wrangler secret put UPSTREAM_API_KEY    # paste the Geoapify API key from step 5
 openssl rand -hex 32                        # makes a random app token; copy it
 npx wrangler secret put APP_TOKEN           # paste that token
 ```
@@ -251,7 +256,8 @@ npx wrangler secret put APP_TOKEN           # paste that token
 Then deploy it: on GitHub, **Actions → Deploy relay → Run workflow**. It tests the relay and
 then deploys it, using the two Cloudflare secrets from step 4. (If you deploy before the Worker
 secrets exist, `wrangler secret put` still works afterwards.) You don't need the optional
-`ROUTE_URL` and `GEOCODING_URL` settings unless you later host your own routing server.
+`PROVIDER`, `ROUTE_URL` and `GEOCODING_URL` settings unless you later host your own routing
+server (see `workers/relay/README.md`).
 
 Check it with the address from the deploy log (the health check needs no token):
 
@@ -270,7 +276,31 @@ Now record the two values the app needs:
 Add them to GitHub (step 3.6: the token as a secret, the URL as a variable) **and** to Expo
 (step 7.5). The token is compiled into the app, so anyone can extract it. That is expected: it
 only stops casual misuse, and the relay's rate limit does the real protecting. Never put the
-Stadia key in the app.
+Geoapify key in the app.
+
+### 6.1 Swap in the Geoapify key (once, after step 5)
+
+The relay was first deployed with a Stadia key. Do this after the Geoapify change has been merged
+into `main` (the deploy workflow deploys `main`). Between steps 1 and 2 the live relay has the
+new key but the old code, so routes and search fail for those few minutes. Nobody is using it yet,
+so that's fine.
+
+1. In a terminal on your computer:
+
+   ```bash
+   cd workers/relay
+   npx wrangler secret put UPSTREAM_API_KEY    # paste the Geoapify key from step 5
+   ```
+
+   Wrangler asks "Enter a secret value:". Paste the key and press Return. It replaces the Stadia
+   key straight away.
+
+2. On GitHub, open **Actions → Deploy relay → Run workflow → Run workflow** (branch `main`). Wait
+   for the green tick.
+3. Then open **Actions → Relay smoke test → Run workflow → Run workflow**. It calls the live relay
+   like the app does and prints a short summary. A green tick means routes, a Privacy-style route,
+   search and address lookup all work through Geoapify. If it fails, the log says which check
+   failed; send that to the lead. A yellow warning about "no_route" is not a failure.
 
 ## 7. Expo account, project and access token
 

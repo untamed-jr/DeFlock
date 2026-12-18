@@ -69,7 +69,7 @@
             <li>Your settings, Home, Work and recent searches are stored only on your phone.</li>
             <li>
               To plan routes and find places, your route points and search text go through our
-              relay, which stores and logs nothing, to Stadia Maps.
+              relay, which stores and logs nothing, to Geoapify.
             </li>
             <li>Map tiles come from OpenFreeMap and the camera list from GitHub Pages.</li>
             <li>We do not sell or share personal information, and we never will.</li>
@@ -120,7 +120,7 @@
                   When you preview a route, start navigation or are rerouted
                 </td>
                 <td data-label="Who receives it">
-                  Our relay, then <strong>Stadia Maps</strong>, which calculates the route. Stadia
+                  Our relay, then <strong>Geoapify</strong>, which calculates the route. Geoapify
                   sees the coordinates (which are the trip itself) but not your IP address.
                 </td>
               </tr>
@@ -131,7 +131,7 @@
                 </td>
                 <td data-label="When">While you search</td>
                 <td data-label="Who receives it">
-                  Our relay, then <strong>Stadia Maps</strong>, which finds matching places. Stadia
+                  Our relay, then <strong>Geoapify</strong>, which finds matching places. Geoapify
                   sees the text and the rounded map center.
                 </td>
               </tr>
@@ -164,9 +164,11 @@
         <h3 id="relay">Our relay</h3>
         <p>
           Routing and search requests go through a small relay we run on Cloudflare Workers. It
-          exists so that Stadia Maps does not see your IP address (it sees Cloudflare&rsquo;s
-          instead) and so the routing key stays out of the app. Stadia Maps still receives the route
-          points and search text, though not who sent them. The relay:
+          exists so that Geoapify does not see your IP address (it sees Cloudflare&rsquo;s instead)
+          and so the routing key stays out of the app. Geoapify still receives the route points and
+          search text, though not who sent them. Geoapify says it stores the requests it receives
+          for access control and usage counting, and generally keeps data for successful requests
+          for no longer than 24 hours. The relay:
         </p>
         <ul>
           <li>
@@ -230,10 +232,10 @@
         </p>
         <ul>
           <li>
-            <strong>Stadia Maps</strong>, routing, search and address lookup (<a
-              href="https://stadiamaps.com/privacy-policy/"
+            <strong>Geoapify</strong>, routing, search and address lookup (<a
+              href="https://www.geoapify.com/privacy-policy/"
               >privacy policy</a
-            >).
+            >). It keeps request data for successful requests generally for no longer than 24 hours.
           </li>
           <li>
             <strong>Cloudflare</strong>, which hosts our relay (<a
@@ -281,9 +283,10 @@
         <h2 id="retention">Retention</h2>
         <p>
           Our relay keeps nothing once a request is answered, apart from the short-lived rate-limit
-          counter described above. We keep support emails only as long as we need them to help you,
-          and you can ask us to delete them at any time. Data on your phone stays until you clear it
-          or uninstall the app.
+          counter described above. Geoapify, which plans routes and runs searches, generally keeps
+          the requests it receives from our relay for no longer than 24 hours. We keep support
+          emails only as long as we need them to help you, and you can ask us to delete them at any
+          time. Data on your phone stays until you clear it or uninstall the app.
         </p>
 
         <h2 id="choices">Your choices</h2>
@@ -294,7 +297,7 @@
           </li>
           <li>
             <strong>Search and routing.</strong> If you don&rsquo;t search or plan routes, nothing
-            goes through our relay to Stadia Maps. Alerts still work while you drive. The map still
+            goes through our relay to Geoapify. Alerts still work while you drive. The map still
             loads tiles from OpenFreeMap for the area on screen.
           </li>
           <li>

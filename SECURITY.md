@@ -49,7 +49,7 @@ Out of scope:
 - Reports that only show the relay's app token can be read from the app binary. It is shipped in
   the app by design and only gates casual abuse; rate limits do the real work.
 - Denial of service through traffic volume, social engineering, and physical attacks.
-- Vulnerabilities in third-party services (Stadia Maps, OpenFreeMap, GitHub, Cloudflare, Expo).
+- Vulnerabilities in third-party services (Geoapify, OpenFreeMap, GitHub, Cloudflare, Expo).
   Report those to the vendor; tell us if Sightroute needs to react.
 
 ## Supported versions

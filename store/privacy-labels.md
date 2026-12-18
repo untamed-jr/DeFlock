@@ -1,8 +1,15 @@
 # App Store privacy label (App Store Connect → App Privacy)
 
-**Answer: "No, we do not collect data from this app"**, which shows "Data Not Collected" on the
-App Store, provided the two conditions in the last section hold. The reasoning follows, so the
-answer can be re-checked whenever the app changes.
+**Answer: "Yes, we collect data from this app"**, declaring only **Location → Precise Location**
+and **Search History**, both for App Functionality, **not linked** to the user and **not used for
+tracking**. The App Store then shows "Data Not Linked to You: Location, Search History".
+
+Until 2026-12-18 this page recommended "Data Not Collected", on the condition that the routing
+provider did not keep request content. The provider is now Geoapify, whose privacy policy says it
+keeps request data for successful requests "generally" for no longer than 24 hours. That is longer
+than "necessary to service the transmitted request in real time", so the conservative answer
+above applies. The reasoning follows, so the answer can be re-checked whenever the app or the
+provider changes.
 
 Source: Apple's [App privacy details](https://developer.apple.com/app-store/app-privacy-details/)
 page, read 2026-12-18. The data flows are described in `docs/privacy-data-flows.md`.
@@ -22,21 +29,22 @@ page, read 2026-12-18. The data flows are described in `docs/privacy-data-flows.
 - **Precise vs coarse location:** precise is "the same or greater resolution as a latitude and
   longitude with three or more decimal places"; coarse is lower resolution than that.
 
-## Every flow, and why none of it is "collected"
+## Every flow, and which of it is "collected"
 
-| Data                                                                     | Where it goes                                                                                                                       | Kept?                                                                                                                                                  | Collected under Apple's definition?                                                                                       |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Live location (GPS fixes)                                                | Nowhere. Alerts, off-route checks and navigation progress run on the phone. Background updates during a trip stay on the phone too. | On the phone only, in memory during a drive                                                                                                            | No: "processed only on device".                                                                                           |
-| Route start, end and via points (precise coordinates)                    | App → our Cloudflare Worker relay → Stadia Maps (Valhalla routing)                                                                  | The relay keeps nothing: no logs, no storage, Workers observability off; the client IP and headers are stripped before the upstream call               | No: sent to service one request and discarded.                                                                            |
-| Search text and map-center bias (bias rounded to 2 decimals, about 1 km) | App → relay → Stadia Maps (Pelias geocoding)                                                                                        | Same as above                                                                                                                                          | No, for the same reason.                                                                                                  |
-| IP address and map area of loaded tiles                                  | App → OpenFreeMap tile servers directly                                                                                             | OpenFreeMap's privacy policy says access logs hold "No IP addresses and no URLs". Error logs may hold them briefly, and logs are deleted after 7 days. | No: we do not receive or retain it, and OpenFreeMap is not code in our app. It is disclosed in the privacy policy anyway. |
-| IP address when downloading the camera dataset (at app start)            | App → GitHub Pages                                                                                                                  | One nationwide file, so the request reveals nothing about where the user is                                                                            | No: not retained by us; reveals no user data.                                                                             |
-| Favorites, recent searches, settings                                     | Stay on the phone (AsyncStorage). Settings can clear them.                                                                          | On the phone only                                                                                                                                      | No: never transmitted.                                                                                                    |
-| Crash reports, analytics, identifiers                                    | None. No crash SDK, no analytics, no advertising identifier                                                                         | n/a                                                                                                                                                    | No.                                                                                                                       |
+| Data                                                                     | Where it goes                                                                                                                       | Kept?                                                                                                                                                                                                                                                                   | Collected under Apple's definition?                                                                                              |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Live location (GPS fixes)                                                | Nowhere. Alerts, off-route checks and navigation progress run on the phone. Background updates during a trip stay on the phone too. | On the phone only, in memory during a drive                                                                                                                                                                                                                             | No: "processed only on device".                                                                                                  |
+| Route start, end and via points (precise coordinates)                    | App → our Cloudflare Worker relay → Geoapify (routing)                                                                              | The relay keeps nothing: no logs, no storage, Workers observability off; the client IP and headers are stripped before the upstream call. Geoapify keeps request data for successful requests generally no longer than 24 hours, for access control and usage counting. | **Yes, conservatively**: a vendor holds it for up to about a day. Not linked: no identifier, account or user IP travels with it. |
+| Search text and map-center bias (bias rounded to 2 decimals, about 1 km) | App → relay → Geoapify (geocoding)                                                                                                  | Same as above                                                                                                                                                                                                                                                           | **Yes, conservatively**, for the same reason. Not linked.                                                                        |
+| IP address and map area of loaded tiles                                  | App → OpenFreeMap tile servers directly                                                                                             | OpenFreeMap's privacy policy says access logs hold "No IP addresses and no URLs". Error logs may hold them briefly, and logs are deleted after 7 days.                                                                                                                  | No: we do not receive or retain it, and OpenFreeMap is not code in our app. It is disclosed in the privacy policy anyway.        |
+| IP address when downloading the camera dataset (at app start)            | App → GitHub Pages                                                                                                                  | One nationwide file, so the request reveals nothing about where the user is                                                                                                                                                                                             | No: not retained by us; reveals no user data.                                                                                    |
+| Favorites, recent searches, settings                                     | Stay on the phone (AsyncStorage). Settings can clear them.                                                                          | On the phone only                                                                                                                                                                                                                                                       | No: never transmitted.                                                                                                           |
+| Crash reports, analytics, identifiers                                    | None. No crash SDK, no analytics, no advertising identifier                                                                         | n/a                                                                                                                                                                                                                                                                     | No.                                                                                                                              |
 
-So every question in the questionnaire ("Contact info", "Location", "Search history",
-"Identifiers", "Usage data", "Diagnostics" and the rest) is answered **No**, and the app is not
-used for tracking. The App Tracking Transparency prompt is not needed.
+So the questionnaire is answered **Yes** for "Location → Precise Location" and "Search History"
+(App Functionality, not linked, not tracking) and **No** for everything else ("Contact info",
+"Identifiers", "Usage data", "Diagnostics" and the rest). The app is not used for tracking, so the
+App Tracking Transparency prompt is not needed.
 
 ## Permissions and background use (for the questionnaire's context)
 
@@ -47,23 +55,7 @@ notification shows). Background location happens only during a trip the user sta
 leaves the phone, so it does not change any answer on this page. See
 `docs/privacy-data-flows.md` and `docs/background-location.md`.
 
-## Conditions for "Data Not Collected" (check before each submission)
-
-1. **The relay stays log-free.** `workers/relay/wrangler.toml` keeps `observability.enabled =
-false` and `logpush = false`, the source has no `console.log`, and the relay forwards no
-   client headers. If any of that changes, redo this page.
-2. **Stadia does not retain request content beyond serving it.** Stadia's privacy policy says
-   API customers are covered by its Data Processing Addendum, under which it acts as a processor,
-   and that the website's server logs are kept "approximately 7-14 days". It does not say whether
-   API request content (coordinates, search text) is logged. **The owner should ask Stadia**
-   (`docs/owner-setup.md`, Stadia step) whether routing and geocoding request bodies or query
-   strings are logged and for how long. The relay sends no IP address, device ID or account
-   identifier upstream, so even if Stadia logged a request, it could not be linked to a person.
-
-## Conservative fallback (if condition 2 can't be confirmed)
-
-If Stadia keeps request content in logs, those requests arguably count as "collected", because
-a vendor has access to them longer than real time. Then declare:
+## What to declare
 
 | Data type                       | Purpose           | Linked to the user? | Used for tracking? | Why                                    |
 | ------------------------------- | ----------------- | ------------------- | ------------------ | -------------------------------------- |
@@ -71,8 +63,20 @@ a vendor has access to them longer than real time. Then declare:
 | Search History                  | App Functionality | **No**              | No                 | Typed search text.                     |
 
 "Not linked" is accurate because no identifier, account, IP address or device ID travels with
-the request: the relay builds a fresh request with only `content-type` (routes) and `accept` headers. The
-label would then read "Data Not Linked to You: Location, Search History", which is still honest
-and still short.
+the request: the relay builds a fresh request with only the `accept` header and our API key, and
+Geoapify sees a Cloudflare address, not the user's. The label reads "Data Not Linked to You:
+Location, Search History", which is honest and still short.
 
-Update `site/privacy.html` (owned by the site task) if the answer changes.
+## Conditions to re-check before each submission
+
+1. **The relay stays log-free.** `workers/relay/wrangler.toml` keeps `observability.enabled =
+false` and `logpush = false`, the source has no `console.log`, and the relay forwards no
+   client headers. If any of that changes, redo this page.
+2. **The provider's retention.** [Geoapify's privacy policy](https://www.geoapify.com/privacy-policy/)
+   (read 2026-12-18) says it stores each request's body, headers, IP address and timestamp for
+   access control and usage counting, that data for successful requests is "generally" held for no
+   longer than 24 hours, and that IP addresses may be logged when a request fails. If Geoapify
+   confirms in writing that request content is not kept beyond serving the request, "Data Not
+   Collected" would become defensible again; until then, keep the answer above.
+
+Update `site/privacy.html` if the answer changes.

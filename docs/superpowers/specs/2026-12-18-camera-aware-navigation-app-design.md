@@ -2,6 +2,8 @@
 
 Status: **approved by owner** · 2026-12-18 · name **Sightroute**
 
+> **Superseded in part (2026-12-18):** the routing and search provider is now **Geoapify**, not Stadia Maps, because Stadia's terms don't allow proxying. The app still speaks Valhalla and Pelias; the relay translates them for Geoapify and can still pass them through to a self-hosted Valhalla and Pelias. Mentions of Stadia below are the original decision. See `workers/relay/README.md` and `docs/architecture.md`.
+
 ## 1. Intent and why
 
 A free iOS and Android navigation app for everyday US drivers. Its job:

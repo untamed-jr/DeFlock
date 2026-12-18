@@ -86,7 +86,8 @@ searches in a national network for immigration-related reasons in 2025.
   stops; a Privacy route also sends the positions of cameras to steer around) and the text you
   search for (with a map-center hint rounded to about 1 km). They go through our relay, a
   Cloudflare Worker that stores nothing, logs nothing and strips your IP address and headers
-  before passing the request to the routing service (Stadia Maps).
+  before passing the request to the routing and search service
+  ([Geoapify](https://www.geoapify.com/)).
 - **Map tiles** come straight from [OpenFreeMap](https://openfreemap.org), which sees your IP
   address and the map area you load, like any map website.
 - **The camera dataset** is one nationwide file from GitHub Pages, checked for a newer version when
@@ -109,7 +110,7 @@ flowchart LR
     App["Sightroute app<br/>alerts and matching on-device"]
   end
   App -- "route endpoints, search text" --> Relay["Privacy relay<br/>Cloudflare Worker, no logs"]
-  Relay -- "IP and headers stripped" --> Stadia["Stadia Maps<br/>Valhalla routing, Pelias search"]
+  Relay -- "IP and headers stripped" --> Geoapify["Geoapify<br/>routing and search"]
   App -- "map tiles" --> OFM["OpenFreeMap"]
   Action["Nightly GitHub Action"] -- "Overpass query" --> OSM[("OpenStreetMap<br/>Overpass API")]
   Action -- "cameras.v1.json" --> Pages["GitHub Pages dataset"]
@@ -196,8 +197,10 @@ Android Studio. Routing and search need a relay URL and token in `EXPO_PUBLIC_RE
 - **Missing or wrong camera?** Fix it on [OpenStreetMap](https://www.openstreetmap.org/edit) and
   the nightly build picks it up, or use the
   [camera issue form](https://github.com/untamed-jr/sightroute/issues/new?template=camera_data.yml).
-- **Map tiles** by [OpenFreeMap](https://openfreemap.org). **Routing and search** by
-  [Stadia Maps](https://stadiamaps.com) (Valhalla and Pelias), through our relay.
+- **Map tiles** by [OpenFreeMap](https://openfreemap.org). **Routing and search**
+  [powered by Geoapify](https://www.geoapify.com/), using OpenStreetMap data, through our relay.
+  The relay can also use a self-hosted Valhalla and Pelias instead
+  ([workers/relay](workers/relay/README.md)).
 - The repository's name is historical. Sightroute is not affiliated with Flock Safety or with any
   other camera-mapping project.
 

@@ -2,35 +2,65 @@
 
 A Cloudflare Worker between the Sightroute app and the routing and search provider. It holds the provider's API key and passes on only what a route or a search needs. It stores nothing and logs nothing.
 
-The upstream speaks the Valhalla (routing) and Pelias (geocoding) API shapes. It defaults to [Stadia Maps](https://docs.stadiamaps.com/) and can be pointed at a self-hosted Valhalla or Pelias.
+The app always speaks the Valhalla (routing) and Pelias (geocoding) API shapes. The relay talks to the provider chosen by `PROVIDER`:
+
+- **`geoapify`** (the default): [Geoapify](https://www.geoapify.com/)'s [Routing](https://apidocs.geoapify.com/docs/routing/) and [Geocoding](https://apidocs.geoapify.com/docs/geocoding/forward-geocoding/) APIs. The relay translates each request into Geoapify's form and each answer back into the Valhalla and Pelias shapes the app reads (`src/geoapify.ts`). Geoapify's free plan allows commercial use and a server-side relay, and gives 3,000 credits a day.
+- **`valhalla`**: any Valhalla and Pelias server, such as a self-hosted one. Requests and answers pass through unchanged.
 
 ## Endpoints
 
 Every endpoint except `/v1/health` needs the header `X-Sightroute-Client: <APP_TOKEN>`.
 
-| Method and path                        | Upstream                                        | Notes                                                                                                                                     |
-| -------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/health`                       | none                                            | `{"ok":true}`. No token, no rate limit.                                                                                                   |
-| `POST /v1/route`                       | `POST {UPSTREAM_BASE}/route/v1`                 | Valhalla JSON body, at most 32 KB, 2 to 20 `locations`, at most 50 `exclude_locations`.                                                   |
-| `GET /v1/autocomplete?text=&lat=&lon=` | `GET {UPSTREAM_BASE}/geocoding/v1/autocomplete` | `text` is 1 to 200 characters. `lat`/`lon` are optional and go together. They become `focus.point.*`, rounded to 2 decimals (about 1 km). |
-| `GET /v1/search?text=&lat=&lon=`       | `GET {UPSTREAM_BASE}/geocoding/v1/search`       | Same as autocomplete.                                                                                                                     |
-| `GET /v1/reverse?lat=&lon=`            | `GET {UPSTREAM_BASE}/geocoding/v1/reverse`      | The tapped point, capped at 4 decimals (about 11 m), as `point.lat`/`point.lon`.                                                          |
+| Method and path                        | Upstream (`geoapify`)                         | Upstream (`valhalla`)                                   | Notes                                                                                                                |
+| -------------------------------------- | --------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/health`                       | none                                          | none                                                    | `{"ok":true}`. No token, no rate limit.                                                                              |
+| `POST /v1/route`                       | `GET {UPSTREAM_BASE}/v1/routing`              | `POST {ROUTE_URL}` (default `{UPSTREAM_BASE}/route/v1`) | Valhalla JSON body, at most 32 KB, 2 to 20 `locations`, at most 50 `exclude_locations`.                              |
+| `GET /v1/autocomplete?text=&lat=&lon=` | `GET {UPSTREAM_BASE}/v1/geocode/autocomplete` | `GET {GEOCODING_URL}/autocomplete`                      | `text` is 1 to 200 characters. `lat`/`lon` are optional and go together, and are rounded to 2 decimals (about 1 km). |
+| `GET /v1/search?text=&lat=&lon=`       | `GET {UPSTREAM_BASE}/v1/geocode/search`       | `GET {GEOCODING_URL}/search`                            | Same as autocomplete.                                                                                                |
+| `GET /v1/reverse?lat=&lon=`            | `GET {UPSTREAM_BASE}/v1/geocode/reverse`      | `GET {GEOCODING_URL}/reverse`                           | The tapped point, capped at 4 decimals (about 11 m).                                                                 |
 
-Geocoding requests always add `boundary.country=US`. Successful responses are the upstream JSON, unchanged.
+Successful responses are a Valhalla route (`{trip, id}`) or a Pelias-like GeoJSON `FeatureCollection`. In `valhalla` mode they are the upstream JSON, unchanged.
+
+### How the Geoapify translation works
+
+**Routes.** The sanitized Valhalla body becomes one Geoapify GET:
+
+| Valhalla (from the app)                     | Geoapify                                                                                 |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `locations[].lat/lon`                       | `waypoints=lat,lon\|lat,lon`, at 6 decimals                                              |
+| intermediate `type: "via"` or `"through"`   | `intermediate_waypoint_mode=pass_through` (otherwise Geoapify's default, `stopover`)     |
+| `costing: "auto"`                           | `mode=drive`                                                                             |
+| `directions_options.units`                  | `units=imperial` (miles) or `metric` (kilometers)                                        |
+| `directions_options.language` (`en-US`)     | `lang`: the exact tag if Geoapify has it, else its language (`en`), else `en`            |
+| `exclude_locations`                         | `avoid=location:lat,lon\|location:lat,lon\|...`, at 5 decimals (about 1 m), deduplicated |
+| (always)                                    | `details=instruction_details`, `format=json`, `apiKey`                                   |
+| `alternates`, `heading`, other point fields | not sent: Geoapify has no equivalent                                                     |
+
+Geoapify's JSON result becomes a Valhalla `trip`: one leg per Geoapify leg, one maneuver per step (`from_index`/`to_index` become the shape indexes, `instruction.text`, `streets`, `pre_transition_instruction` and `post_transition_instruction` become the instruction, street names and spoken text), a precision-6 encoded `shape` per leg, and a `summary`. Lengths are in miles when Geoapify answers in miles (`units: "miles"`) and in kilometers otherwise. Geoapify's maneuver names (`StartAt`, `Right`, `SlightLeft`, `DestinationReached`, ...) map to Valhalla's numbers; an unknown name becomes a start on a leg's first step, an arrival on its last and "none" in between.
+
+**One route per request.** Geoapify has no alternates, so every response has one route. The app's planner already asks again with the cameras on that route added to `exclude_locations` when it plans a Privacy route, so the relay makes exactly one upstream call per app request. A normal route costs 1 credit; a Privacy route at most 7 (1, plus up to 3 avoidance rounds of 1 route + 1 avoid batch each). A trip over 500 km adds 1 credit per 500 km.
+
+**Avoid points.** Geoapify's docs describe `avoid=location:lat,lon` and say "each polygon or batch of avoid locations adds 1 credit". They give no URL-length limit and no maximum number of avoid locations, so the relay keeps the routing URL under 7,000 characters: if the list is too long, the points the app sent first (its own exclusions, then the cameras on the best route so far) are kept and the rest dropped. The app's limit of 50 points takes about 2,000 characters, so nothing is dropped today. Geoapify treats avoids as strong preferences, not hard exclusions: if there is no other road, the route still uses it. The OpenAPI spec lists a `polygon` avoid type, but its syntax is not documented, so the relay doesn't use it.
+
+**No route.** Geoapify documents no error format for "no route". A 400 whose message says no route or path was found, or a 200 with no results, becomes `upstream_rejected` with Valhalla's no-route code 442. Other 400s become `upstream_rejected` without a code.
+
+**Search.** `text`, `bias=proximity:lon,lat` (the rounded bias), `filter=countrycode:us`, `lang=en`, `limit=10` and `format=geojson`. **Reverse:** `lat`, `lon`, `countrycodes=us`, `lang=en`, `limit=1`, `format=geojson`. Each result becomes a Point feature with `name` (Geoapify's `address_line1`), `label` (`formatted`, without the trailing country), `gid` (`place_id`), `layer` (from `result_type`) and `category`. Everything else in Geoapify's answer is dropped.
+
+## Errors
 
 Errors are JSON `{"error": "<code>"}`:
 
-| Status | `error`                                                                                                          | Meaning                                                                                                                                     |
-| ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `invalid_json`, `invalid_request`, `invalid_coordinates`, `missing_text`, `text_too_long`, `too_many_exclusions` | The request was refused before reaching the upstream.                                                                                       |
-| 400    | `upstream_rejected` (plus `code`, Valhalla's `error_code`, when present)                                         | The upstream refused the input. For routes this usually means no route was found (Valhalla `code` 442, or 171 for no road near a point).    |
-| 401    | `unauthorized`                                                                                                   | Missing or wrong `X-Sightroute-Client`.                                                                                                     |
-| 404    | `not_found`                                                                                                      | Unknown path.                                                                                                                               |
-| 405    | `method_not_allowed`                                                                                             | Wrong method. The `Allow` header names the right one.                                                                                       |
-| 413    | `body_too_large`                                                                                                 | Route body over 32 KB.                                                                                                                      |
-| 429    | `rate_limited`                                                                                                   | Over 60 requests per minute. `Retry-After: 60`.                                                                                             |
-| 502    | `upstream_unavailable`                                                                                           | Network error, timeout (10 s), redirect, upstream 404 (misconfigured URL) or 5xx, or the upstream refused our key or quota (401, 403, 429). |
-| 503    | `rate_limiter_unavailable`                                                                                       | The rate limiter failed, so the relay fails closed.                                                                                         |
+| Status | `error`                                                                                                          | Meaning                                                                                                                                                                                |
+| ------ | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `invalid_json`, `invalid_request`, `invalid_coordinates`, `missing_text`, `text_too_long`, `too_many_exclusions` | The request was refused before reaching the upstream.                                                                                                                                  |
+| 400    | `upstream_rejected` (plus `code`, a Valhalla error code, when known)                                             | The upstream refused the input. For routes this usually means no route was found (`code` 442, or 171 for no road near a point). The app treats a rejection without a code as no route. |
+| 401    | `unauthorized`                                                                                                   | Missing or wrong `X-Sightroute-Client`.                                                                                                                                                |
+| 404    | `not_found`                                                                                                      | Unknown path.                                                                                                                                                                          |
+| 405    | `method_not_allowed`                                                                                             | Wrong method. The `Allow` header names the right one.                                                                                                                                  |
+| 413    | `body_too_large`                                                                                                 | Route body over 32 KB.                                                                                                                                                                 |
+| 429    | `rate_limited`                                                                                                   | Over 60 requests per minute. `Retry-After: 60`.                                                                                                                                        |
+| 502    | `upstream_unavailable`                                                                                           | Network error, timeout (10 s), redirect, upstream 404 or 5xx, the upstream refused our key or quota (401, 403, 429), an answer the relay can't translate, or an unknown `PROVIDER`.    |
+| 503    | `rate_limiter_unavailable`                                                                                       | The rate limiter failed, so the relay fails closed.                                                                                                                                    |
 
 Every response carries `cache-control: no-store` and no CORS headers. The relay serves the native app only, so browsers get no cross-origin access.
 
@@ -38,48 +68,53 @@ Every response carries `cache-control: no-store` and no CORS headers. The relay 
 
 What reaches the upstream, and nothing more:
 
-- **Routes:** the waypoints (`lat`, `lon`, `type`, `heading`, `heading_tolerance`, `radius`, `preferred_side`), `exclude_locations` (same fields) and the routing options (`costing`, `exclude_polygons`, `alternates`, `units`, `language`, `directions_type`, `format`, `shape_format`). `directions_options` is rebuilt from its `units` (`miles` or `kilometers`) and `language` (a language tag such as `en-US`); `id` is kept only when it is a short label of letters, digits, `-` and `_`. `costing_options`, `date_time`, other keys, and waypoint labels such as `name` or `street` are dropped. Route points keep full precision, because they are the trip itself.
-- **Search:** `text`, the map-center bias rounded to 0.01°, and `boundary.country=US`. Other query parameters are dropped.
-- **Reverse:** the point, rounded to 0.0001°, and `boundary.country=US`.
-- **Always:** the relay's own `api_key`, and the headers `accept` (and `content-type` on routes). Nothing else.
+- **Routes, `geoapify`:** the waypoints at 6 decimals, the excluded points at 5 decimals, units and language, and the fixed parameters above. Nothing else from the body.
+- **Routes, `valhalla`:** the waypoints (`lat`, `lon`, `type`, `heading`, `heading_tolerance`, `radius`, `preferred_side`), `exclude_locations` (same fields) and the routing options (`costing`, `exclude_polygons`, `alternates`, `units`, `language`, `directions_type`, `format`, `shape_format`). `directions_options` is rebuilt from its `units` (`miles` or `kilometers`) and `language` (a language tag such as `en-US`); `id` is kept only when it is a short label of letters, digits, `-` and `_`. Route points keep full precision, because they are the trip itself.
+- **Both:** `costing_options`, `date_time`, other keys, and waypoint labels such as `name` or `street` are dropped by the sanitizer before either provider sees them.
+- **Search:** `text`, the map-center bias rounded to 0.01°, and the US filter (`filter=countrycode:us`, or `boundary.country=US` for Pelias). Other query parameters are dropped.
+- **Reverse:** the point, rounded to 0.0001°, and the US filter.
+- **Always:** the relay's own key (`apiKey` for Geoapify, `api_key` for Valhalla/Pelias), and the headers `accept` (and `content-type` on Valhalla route POSTs). Nothing else.
 
 What never reaches the upstream: the client's IP address (`cf-connecting-ip`, `x-forwarded-for`, `x-real-ip`, `true-client-ip`), `user-agent`, `accept-language`, cookies, referer, Cloudflare's `cf-*` headers and the app token. The upstream sees a Cloudflare IP.
 
-> **To verify after the first deploy.** The tests check the request this code builds, not what Cloudflare's edge adds to a Worker's outbound request. Cloudflare's docs don't state what a non-Cloudflare upstream (such as Stadia) receives as `cf-connecting-ip` when the Worker sets nothing. Before launch, point `ROUTE_URL` at a header-echo endpoint once and confirm no client IP arrives. If one does, set the header to a fixed value in `src/upstream.ts` and update `docs/privacy-data-flows.md`.
+> **To verify after the first deploy.** The tests check the request this code builds, not what Cloudflare's edge adds to a Worker's outbound request. Cloudflare's docs don't state what a non-Cloudflare upstream (such as Geoapify) receives as `cf-connecting-ip` when the Worker sets nothing. Before launch, set `PROVIDER = "valhalla"` and point `ROUTE_URL` at a header-echo endpoint once and confirm no client IP arrives. If one does, set the header to a fixed value in `src/upstream.ts` and update `docs/privacy-data-flows.md`.
 
 What the relay keeps: nothing.
 
 - Workers Logs, invocation logs, traces and Logpush are all off in `wrangler.toml`.
 - There is no `console` call anywhere in `src/`.
 - The rate limiter is keyed on a SHA-256 of the client IP. That is pseudonymous, not anonymous (an IPv4 hash can be reversed by enumeration), so what matters is that the key and its counter live only in memory at the Cloudflare location, for the 60-second window, and are never written anywhere.
-- Upstream error bodies are never relayed, since they can echo the request URL and with it the API key.
+- Upstream error bodies are never relayed, since they can echo the request URL and with it the API key. The Geoapify translation keeps only the fields listed above.
 
 What this does **not** guarantee:
 
 - Cloudflare terminates TLS and sees each request, as any host would. Its own edge and security logs are covered by Cloudflare's privacy policy, not by this code.
 - Someone with access to the Cloudflare account could turn logging back on in the dashboard or run `wrangler tail`. The config in this repo is the source of truth, and every deploy re-applies it.
-- The upstream (Stadia Maps, or whoever runs a self-hosted server) sees the route points and search text, though not who sent them. Its logging is covered by its own policy.
+- The upstream sees the route points, excluded camera points and search text, though not who sent them. [Geoapify's privacy policy](https://www.geoapify.com/privacy-policy/) says it stores each request (including its parameters, headers and the caller's IP address, which for us is Cloudflare's) for access control and usage counting, and that data for successful requests is generally held for no longer than 24 hours. It may also log IP addresses when a request fails. A self-hosted server's logging is up to whoever runs it.
 - `X-Sightroute-Client` ships inside the app, so it is a speed bump against casual abuse, not a secret. The rate limit is the real control.
 
 ## Configuration
 
-| Name               | Kind    | Default                        | Purpose                                                                                     |
-| ------------------ | ------- | ------------------------------ | ------------------------------------------------------------------------------------------- |
-| `UPSTREAM_BASE`    | var     | `https://api.stadiamaps.com`   | Base of a Stadia-shaped API.                                                                |
-| `ROUTE_URL`        | var     | `{UPSTREAM_BASE}/route/v1`     | Full Valhalla route URL, for a self-hosted Valhalla, e.g. `https://valhalla.example/route`. |
-| `GEOCODING_URL`    | var     | `{UPSTREAM_BASE}/geocoding/v1` | Pelias prefix, for a self-hosted Pelias, e.g. `https://pelias.example/v1`.                  |
-| `UPSTREAM_API_KEY` | secret  | none                           | Sent as `api_key`. Leave unset for an upstream that needs no key.                           |
-| `APP_TOKEN`        | secret  | none                           | Value the app sends in `X-Sightroute-Client`. If unset, every request gets 401.             |
-| `RL`               | binding | 60 requests / 60 s             | Workers Rate Limiting binding.                                                              |
+| Name               | Kind    | Default                        | Purpose                                                                                                        |
+| ------------------ | ------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `PROVIDER`         | var     | `geoapify`                     | `geoapify` (translate to Geoapify) or `valhalla` (pass through to Valhalla/Pelias). Anything else returns 502. |
+| `UPSTREAM_BASE`    | var     | `https://api.geoapify.com`     | Base of the API.                                                                                               |
+| `ROUTE_URL`        | var     | `{UPSTREAM_BASE}/route/v1`     | `valhalla` only: full Valhalla route URL, for a self-hosted Valhalla, e.g. `https://valhalla.example/route`.   |
+| `GEOCODING_URL`    | var     | `{UPSTREAM_BASE}/geocoding/v1` | `valhalla` only: Pelias prefix, for a self-hosted Pelias, e.g. `https://pelias.example/v1`.                    |
+| `UPSTREAM_API_KEY` | secret  | none                           | Sent as `apiKey` (Geoapify) or `api_key` (Valhalla/Pelias). Leave unset for an upstream that needs no key.     |
+| `APP_TOKEN`        | secret  | none                           | Value the app sends in `X-Sightroute-Client`. If unset, every request gets 401.                                |
+| `RL`               | binding | 60 requests / 60 s             | Workers Rate Limiting binding.                                                                                 |
 
-Self-hosted Valhalla and Pelias usually run on separate hosts, so set `ROUTE_URL` and `GEOCODING_URL` rather than only `UPSTREAM_BASE`.
+Self-hosted Valhalla and Pelias usually run on separate hosts, so with `PROVIDER = "valhalla"` set `ROUTE_URL` and `GEOCODING_URL` rather than only `UPSTREAM_BASE`.
+
+Geoapify's free plan allows up to 5 requests a second for the whole key, shared by every user. The relay's own limit is per client (60 a minute), so a busy minute can still hit Geoapify's limit; the app then shows "temporarily unavailable" and the user can retry.
 
 ## Set the secrets
 
 From `workers/relay/`, signed in with `npx wrangler login` (or with `CLOUDFLARE_API_TOKEN` set):
 
 ```sh
-npx wrangler secret put UPSTREAM_API_KEY   # paste the Stadia Maps API key
+npx wrangler secret put UPSTREAM_API_KEY   # paste the Geoapify API key
 npx wrangler secret put APP_TOKEN          # paste a long random string, e.g. from `openssl rand -hex 32`
 ```
 
@@ -103,6 +138,12 @@ From GitHub: run the **Deploy relay** workflow (`.github/workflows/relay-deploy.
 The Worker secrets above are set once with `wrangler secret put` and survive deploys.
 
 The `namespace_id` of the rate limiter (`7001`) only has to be unique within the Cloudflare account. Change it if the account already uses that number.
+
+## Check a deploy
+
+Run the **Relay smoke test** workflow (`.github/workflows/relay-smoke.yml`) by hand after a deploy or a key change. It calls the deployed relay (the repository variable `EXPO_PUBLIC_RELAY_URL`, with the secret `EXPO_PUBLIC_RELAY_TOKEN`) the way the app does: a route across San Francisco without and with two `exclude_locations`, a route with no road between its points, an autocomplete and a reverse lookup. It checks that the answers have the fields the app reads, prints only summaries (status, route count, maneuvers, distance, first maneuver types, result count, first label) and fails if any call fails. A run costs under 10 Geoapify credits.
+
+Parts of the Geoapify translation are built from the docs alone and can only be confirmed against the live API. The smoke test covers them: that several `location:` avoids in one `avoid` parameter are accepted, the maneuver type names, the units of step distances with `units=imperial`, and the answer when there is no route (a route from San Francisco to Honolulu must come back as `upstream_rejected`; a warning means the no-route message was not recognised).
 
 ## Develop
 

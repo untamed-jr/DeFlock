@@ -48,8 +48,8 @@ function validHeading(heading: number | undefined): number | null {
 }
 
 /**
- * Builds a Valhalla `/route` request body. Units and language are sent top-level (current Valhalla
- * and Stadia) and in `directions_options` (older deployments). `alternates` is omitted on multipoint routes, which
+ * Builds a Valhalla `/route` request body. Units and language are sent top-level (current Valhalla)
+ * and in `directions_options` (older deployments, and what the relay reads for Geoapify). `alternates` is omitted on multipoint routes, which
  * Valhalla doesn't support. A valid `originHeading` goes on the origin as `heading` with
  * {@link ORIGIN_HEADING_TOLERANCE}.
  */
