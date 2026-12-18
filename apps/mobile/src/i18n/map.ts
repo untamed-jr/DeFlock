@@ -30,13 +30,16 @@ export const mapStrings = {
     actionHint: 'Asks for location access while using the app',
   },
 
+  /** Under Settings → "Alert me about". */
+  settingsAlertTypesNote: 'These choose what alerts you. Map layers choose what the map shows.',
+
   attribution: '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap',
   attributionHint: 'Opens the OpenStreetMap copyright and license page',
 
   layersSheet: {
     title: 'Map layers',
     cameras: 'Cameras',
-    camerasNote: 'Types you turn off are hidden from the map and don’t alert you.',
+    camerasNote: 'Only changes what the map shows. Alerts are set in Settings.',
     theme: 'Map theme',
     done: 'Done',
   },

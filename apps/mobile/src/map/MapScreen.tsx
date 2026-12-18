@@ -71,7 +71,8 @@ export function MapScreen() {
   const mapRect = computeShellLayout(mode, window, wide).map;
 
   const { index } = useCameraIndex();
-  const types = useSettings((s) => s.alertTypes);
+  // Drawn on the map and counted nearby: the Map layers choice, never the alert types.
+  const types = useSettings((s) => s.mapCameraTypes);
   const units = useSettings((s) => s.units);
   const location = useUserLocation();
   const position = location.position;

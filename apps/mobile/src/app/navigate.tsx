@@ -100,6 +100,8 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
 
   const units = useSettings((s) => s.units);
   const alertTypes = useSettings((s) => s.alertTypes);
+  // The trip map draws the Map layers choice; alerts and the next-camera readout use alertTypes.
+  const mapCameraTypes = useSettings((s) => s.mapCameraTypes);
   const alertDistanceMeters = useSettings((s) => s.alertDistanceMeters);
   const alertSound = useSettings((s) => s.alertSound);
   const alertVoice = useSettings((s) => s.alertVoice);
@@ -189,7 +191,7 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
   );
 
   const position = nav.progress?.snapped ?? nav.fix;
-  const mapCameras = useNearbyCameras(index, position, alertTypes);
+  const mapCameras = useNearbyCameras(index, position, mapCameraTypes);
   const nextCamera = useMemo(
     () =>
       mode === 'drive' && index && nav.fix
@@ -247,7 +249,7 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
           // Clear of the mute and recenter column.
           right: Math.max(insets.right, spacing.sm) + CONTROL_SIZE + spacing.xs,
         }}
-        visibleTypes={alertTypes}
+        visibleTypes={mapCameraTypes}
       />
 
       <View

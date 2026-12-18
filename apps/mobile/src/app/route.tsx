@@ -167,7 +167,13 @@ function RoutePreview({ destination }: { destination: Place }) {
       new Map((data?.routes ?? []).map((r) => [r.id, summarizeRouteCameras(r, index, alertTypes)])),
     [data, index, alertTypes],
   );
-  const selectedHits = summaries.get(selectedId ?? '')?.hits ?? EMPTY_SUMMARY.hits;
+  // Cards count the cameras that alert; the map draws the ones Map layers shows.
+  const mapCameraTypes = useSettings((s) => s.mapCameraTypes);
+  const allSelectedHits = summaries.get(selectedId ?? '')?.hits ?? EMPTY_SUMMARY.hits;
+  const selectedHits = useMemo(
+    () => allSelectedHits.filter((h) => mapCameraTypes.includes(h.camera.type)),
+    [allSelectedHits, mapCameraTypes],
+  );
 
   const [panelHeight, setPanelHeight] = useState(0);
   const onPanelLayout = (e: LayoutChangeEvent) => setPanelHeight(e.nativeEvent.layout.height);

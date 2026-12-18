@@ -322,8 +322,8 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 **Produces:**
 
 - `useSettings()`, a persisted zustand store keyed `sightroute.settings.v1` in AsyncStorage. Fields:
-  - `{ units: Units; theme: 'system'|'light'|'dark'; alertTypes: CameraType[]; alertSound: boolean; alertVoice: boolean; alertHaptics: boolean; alertDistanceMeters: number; privacyRouteDefault: boolean; avoidEnforcementCameras: boolean; keepAwake: boolean; onboarded: boolean }`
-  - Defaults: imperial, system, all types, true, true, true, 500, true, false, true, false.
+  - `{ units: Units; theme: 'system'|'light'|'dark'; alertTypes: CameraType[]; mapCameraTypes: CameraType[]; alertSound: boolean; alertVoice: boolean; alertHaptics: boolean; alertDistanceMeters: number; privacyRouteDefault: boolean; avoidEnforcementCameras: boolean; keepAwake: boolean; onboarded: boolean }`
+  - Defaults: imperial, system, all types, all types, true, true, true, 500, true, false, true, false. `alertTypes` (Settings) chooses what alerts; `mapCameraTypes` (Map layers) chooses what the maps draw and the nearby list counts. Neither changes the other.
   - Actions `set(partial)` and `resetAll()`.
 - `usePlaces()`: `{ recents: Place[] (max 20); home?: Place; work?: Place; addRecent; setHome; setWork; clearAll }`, persisted on the device.
 - `useTheme()` returns tokens. The palette:
