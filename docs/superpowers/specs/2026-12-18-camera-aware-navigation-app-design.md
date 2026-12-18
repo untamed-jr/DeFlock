@@ -197,6 +197,25 @@ docs/                Specs, architecture, release process, account setup guide f
 - The visual design system: one accent color, calm, high contrast, dark-first while driving.
 - Dataset format details and region split.
 
+
+## 10a. Builder's calls (settled after review; owner may override)
+
+- **What leaves the device, stated honestly.** The promise is "nothing stored, nothing sold, no accounts". The app does still talk to servers, like any map app:
+  - **Map tiles** come straight from OpenFreeMap. They see your IP and the map areas you load. Proxying tiles would blow past free relay limits. Disclosed in the privacy policy. Offline map packs come later.
+  - **Camera dataset** is one nationwide file (a few MB, compressed) from GitHub Pages, so downloading it reveals nothing about your region. Delta updates come later.
+  - **Search location bias** sends map-center coordinates rounded to about 1 km, through the relay. "Reverse geocode" is only used when you tap a point.
+- **Relay abuse and cost control.** No device attestation, which conflicts with the no-tracking stance. Instead:
+  - an app header token;
+  - in-memory per-IP rate limits (nothing persisted);
+  - autocomplete debounced at 300 ms, starting from 3 characters;
+  - at most 3 avoidance rounds per route request.
+- **Degraded mode.**
+  - If the relay or quota fails, the map, camera layer and alerts keep working, because they're all on the device.
+  - Routing shows a clear "Routing temporarily unavailable" state.
+  - If only the avoidance rounds fail, the app offers the fastest route and labels its camera count.
+  - When "fewest cameras" can't reach zero, the route card says so: "3 cameras can't be avoided on this trip".
+- **Foldables.** Adaptive layouts by window size, and keeping clear of the hinge, are required for 0.1. Hinge-posture effects and Duo vertical controls are best-effort. If Expo can't reach the iOS 27.1 APIs yet, they won't block TestFlight.
+
 ## 11. Open for the owner
 
 - App name: three checked candidates to choose from.
