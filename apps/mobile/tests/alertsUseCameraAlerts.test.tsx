@@ -10,7 +10,7 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { AccessibilityInfo } from 'react-native';
 
 import { AlertCard } from '../src/alerts/AlertCard';
-import { nearestCameraAhead, routeCameraIds } from '../src/alerts/nearest';
+import { createRouteAlertFilter, nearestCameraAhead, routeCameraIds } from '../src/alerts/nearest';
 import {
   useCameraAlerts,
   type AlertSettings,
@@ -92,18 +92,32 @@ describe('useCameraAlerts', () => {
     jest.clearAllMocks();
   });
 
-  it('builds the engine from the settings', async () => {
+  it('builds one engine that reads the alert types and distance from the current settings', async () => {
     const h = harness();
-    await renderHook(() =>
-      useCameraAlerts(
-        h.index,
-        { ...settings, alertTypes: ['alpr'], alertDistanceMeters: 800 },
-        { deps: h.deps },
-      ),
+    const read = () => {
+      const { types, distanceMeters } = h.engineOptions[0]!;
+      return {
+        types: typeof types === 'function' ? types() : types,
+        distanceMeters: typeof distanceMeters === 'function' ? distanceMeters() : distanceMeters,
+      };
+    };
+    const { rerender } = await renderHook(
+      ({ s }: { s: AlertSettings }) => useCameraAlerts(h.index, s, { deps: h.deps }),
+      { initialProps: { s: { ...settings, alertTypes: ['alpr'], alertDistanceMeters: 800 } } },
     );
     expect(h.engineOptions).toEqual([
-      { types: ['alpr'], distanceMeters: 800, isCandidate: expect.any(Function) },
+      {
+        types: expect.any(Function),
+        distanceMeters: expect.any(Function),
+        isCandidate: expect.any(Function),
+      },
     ]);
+    expect(read()).toEqual({ types: ['alpr'], distanceMeters: 800 });
+
+    // Changed in Settings during the trip: the same engine, reading the new values.
+    await rerender({ s: { ...settings, alertTypes: ['speed'], alertDistanceMeters: 300 } });
+    expect(h.deps.createEngine).toHaveBeenCalledTimes(1);
+    expect(read()).toEqual({ types: ['speed'], distanceMeters: 300 });
   });
 
   it('approach: chime, then the voice line after the chime, a warning vibration and the card', async () => {
@@ -287,28 +301,41 @@ describe('useCameraAlerts', () => {
     expect(empty.current.alert).toBeNull();
   });
 
-  it('route mode: tells the engine which cameras may alert, following the option as it changes', async () => {
-    const h = harness();
+  it('route mode: the engine is asked about the set that came with the fix it is working on', async () => {
     const onRoute = cam('on-route', 300);
     const parallel = cam('parallel', 320, 'speed');
-    const { rerender } = await renderHook(
-      ({ ids }: { ids: ReadonlySet<string> | null }) =>
-        useCameraAlerts(h.index, settings, { deps: h.deps, onlyCameraIds: ids }),
-      { initialProps: { ids: new Set(['on-route']) as ReadonlySet<string> | null } },
+    // What the engine's filter answers while it handles each fix: no render, effect or state
+    // update comes between a fix and its set.
+    const during: Array<{ onRoute: boolean; parallel: boolean }> = [];
+    const h = harness();
+    const createEngine = jest.fn((_index: CameraIndex, opts: AlertEngineOptions) => ({
+      update: (): AlertEvent[] => {
+        during.push({
+          onRoute: opts.isCandidate!(onRoute),
+          parallel: opts.isCandidate!(parallel),
+        });
+        return [];
+      },
+      reset: () => undefined,
+    }));
+    const { result } = await renderHook(() =>
+      useCameraAlerts(h.index, settings, { deps: { ...h.deps, createEngine } }),
     );
-    const isCandidate = h.engineOptions[0]!.isCandidate!;
-    expect(isCandidate(onRoute)).toBe(true);
-    expect(isCandidate(parallel)).toBe(false);
-
-    // Off the route (or Drive mode): the filter is lifted.
-    await rerender({ ids: null });
-    expect(isCandidate(parallel)).toBe(true);
-
-    // A reroute: a new set, the same engine.
-    await rerender({ ids: new Set(['parallel']) });
-    expect(isCandidate(onRoute)).toBe(false);
-    expect(isCandidate(parallel)).toBe(true);
-    expect(h.deps.createEngine).toHaveBeenCalledTimes(1);
+    // One `act`, so nothing renders between the fixes: on the route from the first fix, off
+    // the route (or Drive mode) with no filter, then a reroute with a new set.
+    await act(async () => {
+      result.current.handleFix(fixAt(0), new Set(['on-route']));
+      result.current.handleFix(fixAt(10), null);
+      result.current.handleFix(fixAt(20), new Set(['parallel']));
+      result.current.handleFix(fixAt(30));
+    });
+    expect(during).toEqual([
+      { onRoute: true, parallel: false },
+      { onRoute: true, parallel: true },
+      { onRoute: false, parallel: true },
+      { onRoute: true, parallel: true },
+    ]);
+    expect(createEngine).toHaveBeenCalledTimes(1);
   });
 
   describe('route mode with the real engine', () => {
@@ -321,26 +348,30 @@ describe('useCameraAlerts', () => {
     });
     type Ids = ReadonlySet<string> | null;
 
-    async function start(cameras: Camera[], ids: Ids) {
+    /** `ids` is the set sent with each fix from now on, as the trip screen does. */
+    async function start(cameras: Camera[], ids: Ids, initial: AlertSettings = settings) {
       const h = harness();
       const index = new CameraIndex(cameras);
       const createEngine = jest.fn(createAlertEngine);
       const deps = { ...h.deps, createEngine };
+      let only = ids;
       const hook = await renderHook(
-        ({ only }: { only: Ids }) =>
-          useCameraAlerts(index, settings, { deps, onlyCameraIds: only }),
-        { initialProps: { only: ids } },
+        ({ s }: { s: AlertSettings }) => useCameraAlerts(index, s, { deps }),
+        { initialProps: { s: initial } },
       );
+      const fix = (f: ReturnType<typeof fixAt>) =>
+        act(async () => hook.result.current.handleFix(f, only));
       const drive = async (from: number, to: number, step = 50) => {
-        for (let x = from; x <= to; x += step) {
-          await act(async () => hook.result.current.handleFix(fixAt(x)));
-        }
+        for (let x = from; x <= to; x += step) await fix(fixAt(x));
       };
-      return { h, hook, drive, createEngine };
+      const setOnly = (next: Ids) => {
+        only = next;
+      };
+      return { h, hook, fix, drive, setOnly, createEngine };
     }
 
     it('a camera on a parallel street is silent on the route, and alerts when the driver leaves the route toward it', async () => {
-      const { h, hook, drive } = await start(
+      const { h, hook, fix, drive, setOnly } = await start(
         [at('parallel', 600, 200), at('on-route', 1500)],
         new Set(['on-route']),
       );
@@ -352,8 +383,8 @@ describe('useCameraAlerts', () => {
       expect(hook.result.current.alert).toBeNull();
 
       // Off the route: the filter is lifted, and the driver turns north-east toward it.
-      await hook.rerender({ only: null });
-      await act(async () => hook.result.current.handleFix(fixAt(400, 0, { heading: 45 })));
+      setOnly(null);
+      await fix(fixAt(400, 0, { heading: 45 }));
       expect(hook.result.current.alert?.camera.id).toBe('parallel');
       expect(hook.result.current.alert?.distanceMeters).toBeCloseTo(283, 0);
       expect(h.deps.playSound).toHaveBeenCalledTimes(1);
@@ -364,14 +395,14 @@ describe('useCameraAlerts', () => {
 
     it('going off the route and back does not alert twice for a camera on the route', async () => {
       const ids = new Set(['on-route']);
-      const { h, hook, drive } = await start([at('on-route', 800)], ids);
+      const { h, hook, drive, setOnly } = await start([at('on-route', 800)], ids);
       await drive(0, 400);
       expect(hook.result.current.alert?.camera.id).toBe('on-route');
       expect(h.deps.say).toHaveBeenCalledTimes(1);
 
-      await hook.rerender({ only: null });
+      setOnly(null);
       await drive(450, 500);
-      await hook.rerender({ only: ids });
+      setOnly(ids);
       await drive(550, 600);
       expect(h.deps.say).toHaveBeenCalledTimes(1);
       expect(h.deps.playSound.mock.calls).toEqual([['chime']]);
@@ -384,7 +415,7 @@ describe('useCameraAlerts', () => {
     });
 
     it('a reroute changes which cameras alert without alerting again for one already announced', async () => {
-      const { h, hook, drive, createEngine } = await start(
+      const { h, hook, drive, setOnly, createEngine } = await start(
         [at('shared', 700), at('new-only', 1300), at('old-only', 2000)],
         new Set(['shared', 'old-only']),
       );
@@ -392,9 +423,9 @@ describe('useCameraAlerts', () => {
       expect(hook.result.current.alert?.camera.id).toBe('shared');
 
       // Off route, then the new route: `shared` is still on it, `new-only` is added.
-      await hook.rerender({ only: null });
+      setOnly(null);
       await drive(450, 450);
-      await hook.rerender({ only: new Set(['shared', 'new-only']) });
+      setOnly(new Set(['shared', 'new-only']));
       await drive(500, 750);
       expect(h.deps.say).toHaveBeenCalledTimes(1);
       expect(h.deps.playSound.mock.calls).toEqual([['chime'], ['soft']]);
@@ -404,6 +435,115 @@ describe('useCameraAlerts', () => {
       // `old-only` is no longer on the route: 300 m ahead, and silent.
       expect(hook.result.current.alert).toBeNull();
       expect(createEngine).toHaveBeenCalledTimes(1);
+    });
+
+    it('the first fix of a route trip is already filtered', async () => {
+      // 283 m away, ahead and in range at the very first fix, but not on the route.
+      const { h, hook, fix } = await start([at('parallel', 200, 200)], new Set<string>());
+      await fix(fixAt(0, 0, { heading: 45 }));
+      expect(h.deps.playSound).not.toHaveBeenCalled();
+      expect(hook.result.current.alert).toBeNull();
+    });
+  });
+
+  describe('settings changed during a trip, with the real engine', () => {
+    const at = (id: string, east: number, type: Camera['type'] = 'alpr'): Camera =>
+      cam(id, east, type);
+
+    async function start(cameras: Camera[]) {
+      const h = harness();
+      const index = new CameraIndex(cameras);
+      const createEngine = jest.fn(createAlertEngine);
+      const deps = { ...h.deps, createEngine };
+      const hook = await renderHook(
+        ({ s }: { s: AlertSettings }) => useCameraAlerts(index, s, { deps }),
+        { initialProps: { s: settings } },
+      );
+      const drive = async (from: number, to: number, step = 50) => {
+        for (let x = from; x <= to; x += step) {
+          await act(async () => hook.result.current.handleFix(fixAt(x)));
+        }
+      };
+      const change = (patch: Partial<AlertSettings>) =>
+        hook.rerender({ s: { ...settings, ...patch } });
+      return { h, hook, drive, change, createEngine };
+    }
+
+    it('a new alert distance or type list does not announce the camera on the card again', async () => {
+      const { h, hook, drive, change, createEngine } = await start([at('c1', 800)]);
+      await drive(0, 400);
+      expect(hook.result.current.alert?.camera.id).toBe('c1');
+      expect(h.said.map((line) => line.key)).toEqual(['camera:c1']);
+
+      await change({ alertDistanceMeters: 800 });
+      // The card is still there the moment the setting changes.
+      expect(hook.result.current.alert?.camera.id).toBe('c1');
+      await drive(450, 500);
+      await change({ alertDistanceMeters: 300, alertTypes: ['alpr', 'speed'] });
+      expect(hook.result.current.alert?.camera.id).toBe('c1');
+      await drive(550, 600);
+
+      expect(createEngine).toHaveBeenCalledTimes(1);
+      expect(h.said.map((line) => line.key)).toEqual(['camera:c1']);
+      expect(h.deps.playSound.mock.calls).toEqual([['chime']]);
+      expect(h.deps.haptic.mock.calls).toEqual([['warning']]);
+      expect(hook.result.current.alert?.distanceMeters).toBeCloseTo(200, 0);
+
+      // The pass finishes as usual: the reminder, then the card goes.
+      await drive(650, 900);
+      expect(h.deps.playSound.mock.calls).toEqual([['chime'], ['soft']]);
+      expect(hook.result.current.alert).toBeNull();
+    });
+
+    it('a new alert distance applies to the next camera', async () => {
+      const { h, hook, drive, change } = await start([at('c1', 2000)]);
+      await drive(0, 1000);
+      expect(h.deps.say).not.toHaveBeenCalled();
+      await change({ alertDistanceMeters: 800 });
+      await drive(1050, 1250);
+      // 750 m away: inside the new 800 m, well outside the old 500 m.
+      expect(h.said.map((line) => line.key)).toEqual(['camera:c1']);
+      expect(hook.result.current.alert?.distanceMeters).toBeCloseTo(750, 0);
+    });
+
+    it('a newly enabled type alerts normally', async () => {
+      const { h, hook, drive, change } = await start([at('s1', 800, 'speed')]);
+      await change({ alertTypes: ['alpr'] });
+      await drive(0, 400);
+      expect(h.deps.playSound).not.toHaveBeenCalled();
+      expect(hook.result.current.alert).toBeNull();
+
+      await change({ alertTypes: ['alpr', 'speed'] });
+      await drive(450, 450);
+      expect(hook.result.current.alert?.camera.id).toBe('s1');
+      expect(h.deps.playSound.mock.calls).toEqual([['chime']]);
+      expect(textOf(h.said[0]!)).toBe('Speed camera ahead, a quarter mile');
+      await drive(500, 900);
+      expect(h.deps.playSound.mock.calls).toEqual([['chime'], ['soft']]);
+      expect(hook.result.current.alert).toBeNull();
+    });
+
+    it('a newly disabled type starts no alerts, and a card already showing goes when passed', async () => {
+      const { h, hook, drive, change } = await start([
+        at('s1', 800, 'speed'),
+        at('s2', 2000, 'speed'),
+        at('a1', 2100),
+      ]);
+      await drive(0, 400);
+      expect(hook.result.current.alert?.camera.id).toBe('s1');
+
+      await change({ alertTypes: ['alpr'] });
+      await drive(450, 750);
+      // Still on the card, counting down, with no second chime.
+      expect(hook.result.current.alert?.camera.id).toBe('s1');
+      expect(h.deps.playSound.mock.calls).toEqual([['chime']]);
+      await drive(800, 900);
+      expect(hook.result.current.alert).toBeNull();
+
+      // The next speed camera is silent; the license plate camera after it is not.
+      await drive(950, 1700);
+      expect(h.said.map((line) => line.key)).toEqual(['camera:s1', 'camera:a1']);
+      expect(hook.result.current.alert?.camera.id).toBe('a1');
     });
   });
 
@@ -530,5 +670,51 @@ describe('routeCameraIds', () => {
       'speed-on',
     ]);
     expect([...routeCameraIds(route, index, ['speed'])]).toEqual(['speed-on']);
+  });
+});
+
+describe('createRouteAlertFilter', () => {
+  const index = new CameraIndex([
+    cam('on', 500),
+    cam('speed-on', 900, 'speed'),
+    { id: 'parallel', lat: 90 * DEG_PER_METER, lon: 600 * DEG_PER_METER, type: 'alpr' },
+  ]);
+  const route = eastRoute('r', 2000);
+  const ids = (set: ReadonlySet<string> | null) => (set ? [...set].sort() : null);
+
+  it('has the route’s cameras on the first call, of every type', () => {
+    const filter = createRouteAlertFilter();
+    // Every type: which types alert is the engine's business, and can change during the trip.
+    expect(ids(filter({ route, offRoute: false }, index))).toEqual(['on', 'speed-on']);
+  });
+
+  it('lifts the filter off the route, in Drive mode and without camera data', () => {
+    const filter = createRouteAlertFilter();
+    expect(filter({ route, offRoute: true }, index)).toBeNull();
+    expect(filter({ route: undefined, offRoute: false }, index)).toBeNull();
+    expect(filter({ route, offRoute: false }, null)).toBeNull();
+  });
+
+  it('matches cameras once per route and camera index, not on every fix', () => {
+    const filter = createRouteAlertFilter();
+    const within = jest.spyOn(index, 'within');
+    const first = filter({ route, offRoute: false }, index);
+    const lookups = within.mock.calls.length;
+    expect(lookups).toBeGreaterThan(0);
+    expect(filter({ route, offRoute: false }, index)).toBe(first);
+    // Off the route and back on the same route: still the same set.
+    expect(filter({ route, offRoute: true }, index)).toBeNull();
+    expect(filter({ route, offRoute: false }, index)).toBe(first);
+    expect(within.mock.calls.length).toBe(lookups);
+    within.mockRestore();
+  });
+
+  it('follows a reroute and new camera data', () => {
+    const filter = createRouteAlertFilter();
+    expect(ids(filter({ route, offRoute: false }, index))).toEqual(['on', 'speed-on']);
+    const rerouted = eastRoute('north', 2000, 90 * DEG_PER_METER);
+    expect(ids(filter({ route: rerouted, offRoute: false }, index))).toEqual(['parallel']);
+    const updated = new CameraIndex([cam('new', 700)]);
+    expect(ids(filter({ route, offRoute: false }, updated))).toEqual(['new']);
   });
 });

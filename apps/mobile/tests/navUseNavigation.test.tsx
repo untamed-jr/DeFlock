@@ -266,7 +266,11 @@ describe('useNavigation', () => {
     );
     await settle();
     await deliver(fixAt(100));
-    expect(onFix).toHaveBeenCalledWith(expect.objectContaining({ accuracy: 5, heading: 90 }));
+    // With the trip state of that fix, so alerts can filter by the route in the same call.
+    expect(onFix).toHaveBeenCalledWith(expect.objectContaining({ accuracy: 5, heading: 90 }), {
+      route: expect.objectContaining({ id: 'east' }),
+      offRoute: false,
+    });
     await unmount();
   });
 

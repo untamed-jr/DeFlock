@@ -24,9 +24,19 @@ export type AlertEvent = {
 };
 
 export interface AlertEngineOptions {
-  types: CameraType[];
-  /** First-alert distance in meters. Default 500; at least 800 at 20 m/s (~45 mph) and above. */
-  distanceMeters?: number;
+  /**
+   * Camera types that can start an alert. Pass a function to have it read on every `update`, so
+   * the user can change the types during a trip without a new engine (which would forget what it
+   * has announced). A camera whose type is turned off after it alerted makes no more sound: it
+   * skips its `reminder` and still reports `passed`, so the UI can dismiss it.
+   */
+  types: readonly CameraType[] | (() => readonly CameraType[]);
+  /**
+   * First-alert distance in meters. Default 500; at least 800 at 20 m/s (~45 mph) and above.
+   * Pass a function to have it read on every `update`. A change applies to cameras not yet
+   * alerted; one already alerted is not alerted again.
+   */
+  distanceMeters?: number | (() => number);
   /** Second, closer alert. Default 150 m. */
   reminderMeters?: number;
   /** A passed camera can alert again once the driver is this far past it. Default 100 m. */
@@ -51,7 +61,7 @@ export interface AlertEngine {
 /** Fixes less accurate than this are ignored entirely. */
 const MAX_ACCURACY_METERS = 100;
 /** A camera is "ahead" when its bearing is within this many degrees of the heading. */
-const AHEAD_TOLERANCE_DEG = 60;
+export const AHEAD_TOLERANCE_DEG = 60;
 /** A tracked camera is "behind" (passed) when its bearing is more than this off the heading. */
 const BEHIND_DEG = 90;
 /** Consecutive accepted fixes with the camera behind before it counts as passed. */
@@ -70,7 +80,9 @@ const MIN_HEADING_DISPLACEMENT_METERS = 10;
  */
 const REAPPROACH_METERS = 50;
 const HIGH_SPEED_MPS = 20;
-const HIGH_SPEED_DISTANCE_METERS = 800;
+/** The first alert comes at least this far out at 20 m/s and above, whatever the set distance. */
+export const HIGH_SPEED_ALERT_METERS = 800;
+const DEFAULT_ALERT_METERS = 500;
 
 type Stage = 'approached' | 'reminded' | 'passed';
 
@@ -89,15 +101,20 @@ type Stage = 'approached' | 'reminded' | 'passed';
  *   `approach` is followed by exactly one `passed`.
  * - It re-arms after the driver is `rearmMeters` past it, or when the driver heads for it again
  *   after it was reported passed from a distance (turned off and came back around).
+ * - `types` and `distanceMeters` may be functions, read on every fix: settings changed during a
+ *   trip then take effect without losing what has already been announced.
  */
 export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions): AlertEngine {
-  const types = new Set(opts.types);
-  const baseDistance = opts.distanceMeters ?? 500;
+  const typesOption = opts.types;
+  const readTypes = typeof typesOption === 'function' ? typesOption : () => typesOption;
+  const distanceOption = opts.distanceMeters;
+  const readDistance =
+    typeof distanceOption === 'function'
+      ? distanceOption
+      : () => distanceOption ?? DEFAULT_ALERT_METERS;
   const reminderMeters = opts.reminderMeters ?? 150;
   const rearmMeters = opts.rearmMeters ?? 100;
   const isCandidate = opts.isCandidate;
-  /** Tracked cameras farther than this are forgotten (the driver turned away without passing). */
-  const forgetMeters = Math.max(baseDistance, HIGH_SPEED_DISTANCE_METERS) + rearmMeters;
 
   const state = new Map<
     string,
@@ -108,6 +125,12 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
       behindFixes: number;
       /** Distance to the camera when it was reported as passed. */
       passedAt: number;
+      /**
+       * Farther than this, the camera is forgotten (the driver turned away without passing).
+       * Fixed when it alerts, so a shorter alert distance set later can't drop it mid-approach
+       * and alert for it a second time.
+       */
+      forgetMeters: number;
     }
   >();
   let heading: number | null = null;
@@ -146,6 +169,10 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
         return [];
       }
       updateHeading(fix);
+      const types = readTypes();
+      const setDistance = readDistance();
+      const baseDistance =
+        Number.isFinite(setDistance) && setDistance > 0 ? setDistance : DEFAULT_ALERT_METERS;
       const events: AlertEvent[] = [];
       const offAhead = (cam: Camera): number =>
         heading === null ? 180 : angleDiffDegrees(bearingDegrees(fix, cam), heading);
@@ -168,7 +195,7 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
           if (clear || reapproach) state.delete(id);
           continue;
         }
-        if (d > forgetMeters) {
+        if (d > entry.forgetMeters) {
           // Out of range without being seen behind (a gap in fixes, such as a tunnel). Still
           // report it, so the UI can dismiss the alert.
           state.delete(id);
@@ -186,7 +213,10 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
           continue;
         } else if (entry.stage === 'approached' && d <= reminderMeters) {
           entry.stage = 'reminded';
-          events.push({ kind: 'reminder', camera: entry.camera, distanceMeters: d });
+          // Its type was turned off after it alerted: no second sound, just the `passed` later.
+          if (types.includes(entry.camera.type)) {
+            events.push({ kind: 'reminder', camera: entry.camera, distanceMeters: d });
+          }
         }
       }
 
@@ -194,10 +224,11 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
       if (heading !== null) {
         const alertDistance =
           fix.speed !== undefined && fix.speed >= HIGH_SPEED_MPS
-            ? Math.max(baseDistance, HIGH_SPEED_DISTANCE_METERS)
+            ? Math.max(baseDistance, HIGH_SPEED_ALERT_METERS)
             : baseDistance;
+        const forgetMeters = Math.max(baseDistance, HIGH_SPEED_ALERT_METERS) + rearmMeters;
         for (const cam of index.near(fix, alertDistance)) {
-          if (!types.has(cam.type) || state.has(cam.id)) continue;
+          if (!types.includes(cam.type) || state.has(cam.id)) continue;
           if (offAhead(cam) > AHEAD_TOLERANCE_DEG) continue;
           if (!isRelevantToTravel(cam, heading)) continue;
           // Last, and before any state is written: a camera filtered out here must be able to
@@ -210,6 +241,7 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
             closest: d,
             behindFixes: 0,
             passedAt: 0,
+            forgetMeters,
           });
           events.push({ kind: 'approach', camera: cam, distanceMeters: d });
         }

@@ -4,6 +4,7 @@ import {
   type Camera,
   type CameraIndex,
   type CameraType,
+  type Fix,
   type LatLng,
 } from '@sightroute/core';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -21,7 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertCard } from '../alerts/AlertCard';
-import { nearestCameraAhead, routeCameraIds } from '../alerts/nearest';
+import { createRouteAlertFilter, nearestCameraAhead } from '../alerts/nearest';
 import { prepareAlertAudio, releaseAlertAudio } from '../alerts/sounds';
 import { useCameraAlerts } from '../alerts/useCameraAlerts';
 import { Button } from '../components/Button';
@@ -35,6 +36,7 @@ import { ManeuverBanner } from '../nav/ManeuverBanner';
 import { NavMap } from '../nav/NavMap';
 import { formatArrivalTime, TripBar, type TripStat } from '../nav/TripBar';
 import { TurnList } from '../nav/TurnList';
+import type { FixContext } from '../nav/navigationSession';
 import { useNavigation, type Navigation } from '../nav/useNavigation';
 import { useSettings } from '../state/settings';
 import { useTheme } from '../theme/useTheme';
@@ -118,22 +120,19 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
     () => ({ alertTypes, alertDistanceMeters, alertSound, alertVoice, alertHaptics, units }),
     [alertTypes, alertDistanceMeters, alertSound, alertVoice, alertHaptics, units],
   );
-  // Route mode: only cameras on the route alert (set below, once the route is known).
-  const [onlyCameraIds, setOnlyCameraIds] = useState<ReadonlySet<string> | null>(null);
-  const alerts = useCameraAlerts(index, alertSettings, { muted, onlyCameraIds });
-  const nav = useNavigation({ mode, index, muted, onFix: alerts.handleFix });
-
-  // Recomputed once per route or reroute. Off the route (and in Drive mode) every camera ahead
-  // alerts, because the route line no longer says which road the driver is on.
+  const alerts = useCameraAlerts(index, alertSettings, { muted });
+  // Route mode: only cameras on the route alert. Which cameras those are is decided inside the
+  // fix callback, from the route and off-route state the session worked out for that same fix.
+  // Keep it out of React state: state reaches the alerts a render late, and a fix or two then
+  // run with the previous filter (none at all for the first fix of a trip).
+  const [routeAlertFilter] = useState(createRouteAlertFilter);
+  const handleAlertFix = alerts.handleFix;
+  const onFix = useCallback(
+    (fix: Fix, context: FixContext) => handleAlertFix(fix, routeAlertFilter(context, index)),
+    [handleAlertFix, routeAlertFilter, index],
+  );
+  const nav = useNavigation({ mode, index, muted, onFix });
   const navRoute = nav.route;
-  const offRoute = nav.offRoute;
-  useEffect(() => {
-    setOnlyCameraIds(
-      mode === 'route' && navRoute && index && !offRoute
-        ? routeCameraIds(navRoute, index, alertTypes)
-        : null,
-    );
-  }, [mode, navRoute, index, offRoute, alertTypes]);
 
   // The "couldn't finish" note after a reroute is shown briefly, not for the rest of the trip.
   const [showDegraded, setShowDegraded] = useState(false);

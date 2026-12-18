@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createAlertEngine, type AlertEvent, type Fix } from '../src/alerts';
+import {
+  AHEAD_TOLERANCE_DEG,
+  HIGH_SPEED_ALERT_METERS,
+  createAlertEngine,
+  type AlertEvent,
+  type Fix,
+} from '../src/alerts';
 import { destinationPoint } from '../src/geo';
 import { CameraIndex } from '../src/spatial';
-import type { Camera, LatLng } from '../src/types';
+import type { Camera, CameraType, LatLng } from '../src/types';
 
 // A northbound road through Austin, TX.
 const road0 = { lat: 30.2672, lon: -97.7431 };
@@ -397,5 +403,91 @@ describe('createAlertEngine', () => {
       setOnly(['c']);
       expect(kinds(drive(engine, 0, 700))).toEqual(['approach', 'reminder', 'passed']);
     });
+  });
+  describe('settings read on every fix (changed during a trip)', () => {
+    /** An engine whose types and distance the test can change, as Settings does mid-trip. */
+    function live(index: CameraIndex, initial: { types: CameraType[]; distance?: number }) {
+      const current = { ...initial };
+      const engine = createAlertEngine(index, {
+        types: () => current.types,
+        distanceMeters: () => current.distance ?? 500,
+      });
+      return { engine, current };
+    }
+
+    it('changing the distance or the types does not alert again for a camera being approached', () => {
+      const { engine, current } = live(new CameraIndex([cam('c', 1000)]), { types: ['alpr'] });
+      expect(kinds(drive(engine, 0, 600))).toEqual(['approach']);
+      current.distance = 800;
+      expect(drive(engine, 620, 700)).toEqual([]);
+      current.distance = 300;
+      current.types = ['alpr', 'speed'];
+      expect(drive(engine, 720, 800)).toEqual([]);
+      // The pass finishes once: one reminder, one passed.
+      expect(kinds(drive(engine, 820, 1300))).toEqual(['reminder', 'passed']);
+    });
+
+    it('a new distance applies to the next camera', () => {
+      const index = new CameraIndex([cam('near', 1000), cam('far', 3000)]);
+      const { engine, current } = live(index, { types: ['alpr'], distance: 300 });
+      const first = drive(engine, 0, 1300);
+      expect(kinds(first)).toEqual(['approach', 'reminder', 'passed']);
+      expect(first[0]!.distanceMeters).toBeLessThanOrEqual(300);
+      expect(first[0]!.distanceMeters).toBeGreaterThan(280);
+      current.distance = 800;
+      const second = drive(engine, 1320, 2400);
+      expect(kinds(second)).toEqual(['approach']);
+      expect(second[0]!.distanceMeters).toBeLessThanOrEqual(800);
+      expect(second[0]!.distanceMeters).toBeGreaterThan(780);
+    });
+
+    it('a shorter distance does not drop and re-announce a camera already alerted from farther out', () => {
+      const { engine, current } = live(new CameraIndex([cam('c', 1500)]), {
+        types: ['alpr'],
+        distance: 1200,
+      });
+      expect(kinds(drive(engine, 0, 400))).toEqual(['approach']);
+      // 1,080 m away: beyond the forget distance a 300 m setting would give.
+      current.distance = 300;
+      expect(drive(engine, 420, 1300)).toEqual([]);
+      expect(kinds(drive(engine, 1320, 1800))).toEqual(['reminder', 'passed']);
+    });
+
+    it('a newly enabled type alerts normally, even with the camera already in range', () => {
+      const { engine, current } = live(new CameraIndex([cam('s', 1000, { type: 'speed' })]), {
+        types: ['alpr'],
+      });
+      expect(drive(engine, 0, 700)).toEqual([]);
+      current.types = ['alpr', 'speed'];
+      const events = drive(engine, 720, 1300);
+      expect(kinds(events)).toEqual(['approach', 'reminder', 'passed']);
+      expect(events[0]!.distanceMeters).toBeCloseTo(280, -1);
+    });
+
+    it('a newly disabled type starts no alerts; one already alerted only reports passed', () => {
+      const index = new CameraIndex([
+        cam('s1', 1000, { type: 'speed' }),
+        cam('s2', 2500, { type: 'speed' }),
+        cam('a', 2600),
+      ]);
+      const { engine, current } = live(index, { types: ['alpr', 'speed'] });
+      expect(kinds(drive(engine, 0, 600), 's1')).toEqual(['approach']);
+      current.types = ['alpr'];
+      const rest = drive(engine, 620, 2900);
+      // No reminder chime for a type the driver just turned off, but the card still goes.
+      expect(kinds(rest, 's1')).toEqual(['passed']);
+      expect(kinds(rest, 's2')).toEqual([]);
+      expect(kinds(rest, 'a')).toEqual(['approach', 'reminder', 'passed']);
+    });
+  });
+
+  it('exports the distances and angles the app shares with it', () => {
+    expect(AHEAD_TOLERANCE_DEG).toBe(60);
+    expect(HIGH_SPEED_ALERT_METERS).toBe(800);
+    // The exported value is the one in use: at 20 m/s the alert comes at 800 m.
+    const engine = createAlertEngine(new CameraIndex([cam('c', 2000)]), { types: ['alpr'] });
+    const events = drive(engine, 0, 1400, 20, { speed: 20 });
+    expect(events[0]!.distanceMeters).toBeLessThanOrEqual(HIGH_SPEED_ALERT_METERS);
+    expect(events[0]!.distanceMeters).toBeGreaterThan(HIGH_SPEED_ALERT_METERS - 20);
   });
 });
