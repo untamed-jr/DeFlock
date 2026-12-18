@@ -209,6 +209,9 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
 
   const arrive = (): void => {
     endTracking();
+    // A reroute still in flight is moot, and must not bring back the trip arrival clears.
+    rerouteAbort?.abort();
+    rerouteAbort = null;
     update({ status: 'arrived', rerouting: false, rerouteUnavailable: false });
     if (!config.isMuted()) {
       deps.say({
