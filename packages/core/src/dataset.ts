@@ -49,7 +49,9 @@ export function encodeDataset(cams: Camera[], generatedAt: string): CompactDatas
 }
 
 export function decodeDataset(data: CompactDataset): { generatedAt: string; cameras: Camera[] } {
-  if (!data || data.v !== 1 || !Array.isArray(data.c)) {
+  // Header problems reject the whole file; a bad row is skipped. The build time is a header
+  // field: the app compares it to pick the newer data, so it can't be defaulted.
+  if (!data || data.v !== 1 || typeof data.t !== 'string' || !Array.isArray(data.c)) {
     throw new TypeError('Invalid camera dataset');
   }
   const cameras: Camera[] = [];
