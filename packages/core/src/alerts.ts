@@ -1,0 +1,166 @@
+import { angleDiffDegrees, bearingDegrees, haversineMeters } from './geo';
+import { isRelevantToTravel } from './direction';
+import type { CameraIndex } from './spatial';
+import type { Camera, CameraType } from './types';
+
+/** A location fix, as delivered by the platform's location service. */
+export interface Fix {
+  lat: number;
+  lon: number;
+  /** Horizontal accuracy radius in meters. */
+  accuracy: number;
+  /** Course over ground, degrees from north. Negative or NaN means unknown. */
+  heading?: number;
+  /** Ground speed in m/s. */
+  speed?: number;
+  /** Milliseconds since the epoch. */
+  timestamp: number;
+}
+
+export type AlertEvent = {
+  kind: 'approach' | 'reminder' | 'passed';
+  camera: Camera;
+  distanceMeters: number;
+};
+
+export interface AlertEngineOptions {
+  types: CameraType[];
+  /** First-alert distance in meters. Default 500; at least 800 at 20 m/s (~45 mph) and above. */
+  distanceMeters?: number;
+  /** Second, closer alert. Default 150 m. */
+  reminderMeters?: number;
+  /** A passed camera can alert again once the driver is this far past it. Default 100 m. */
+  rearmMeters?: number;
+}
+
+export interface AlertEngine {
+  update(fix: Fix): AlertEvent[];
+  reset(): void;
+}
+
+/** Fixes less accurate than this are ignored entirely. */
+const MAX_ACCURACY_METERS = 100;
+/** A camera is "ahead" when its bearing is within this many degrees of the heading. */
+const AHEAD_TOLERANCE_DEG = 60;
+/** A tracked camera is "behind" (passed) when its bearing is more than this off the heading. */
+const BEHIND_DEG = 90;
+/** Below this speed the platform's heading is unreliable and is ignored. */
+const MIN_HEADING_SPEED = 1;
+/** Minimum movement before a heading is derived from consecutive fixes (filters GPS jitter). */
+const MIN_HEADING_DISPLACEMENT_METERS = 10;
+const HIGH_SPEED_MPS = 20;
+const HIGH_SPEED_DISTANCE_METERS = 800;
+
+type Stage = 'approached' | 'reminded' | 'passed';
+
+/**
+ * On-device camera alert state machine. Feed it every location fix; it returns the alerts to play.
+ *
+ * - Fixes with accuracy over 100 m (or unknown) are ignored and change no state.
+ * - Heading comes from the fix when moving; otherwise from the bearing between fixes at least
+ *   10 m apart. With no heading yet, no new alerts are raised.
+ * - Only cameras ahead (within 60° of the heading) whose facing suits the travel direction alert.
+ * - Each camera alerts once per pass: `approach`, then `reminder` at `reminderMeters`, then
+ *   `passed` once it is behind (also when the driver turns away from it, so the UI can dismiss
+ *   the alert). It re-arms after the driver is `rearmMeters` past it.
+ */
+export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions): AlertEngine {
+  const types = new Set(opts.types);
+  const baseDistance = opts.distanceMeters ?? 500;
+  const reminderMeters = opts.reminderMeters ?? 150;
+  const rearmMeters = opts.rearmMeters ?? 100;
+  /** Tracked cameras farther than this are forgotten (the driver turned away without passing). */
+  const forgetMeters = Math.max(baseDistance, HIGH_SPEED_DISTANCE_METERS) + rearmMeters;
+
+  const state = new Map<string, { camera: Camera; stage: Stage; closest: number }>();
+  let heading: number | null = null;
+  let anchor: { lat: number; lon: number } | null = null;
+
+  const updateHeading = (fix: Fix): void => {
+    const reported = fix.heading;
+    const moving = fix.speed === undefined || !(fix.speed < MIN_HEADING_SPEED);
+    if (moving && reported !== undefined && Number.isFinite(reported) && reported >= 0) {
+      heading = reported % 360;
+      anchor = { lat: fix.lat, lon: fix.lon };
+      return;
+    }
+    if (!anchor) {
+      anchor = { lat: fix.lat, lon: fix.lon };
+      return;
+    }
+    if (haversineMeters(anchor, fix) >= MIN_HEADING_DISPLACEMENT_METERS) {
+      heading = bearingDegrees(anchor, fix);
+      anchor = { lat: fix.lat, lon: fix.lon };
+    }
+  };
+
+  return {
+    update(fix: Fix): AlertEvent[] {
+      if (
+        !Number.isFinite(fix.lat) ||
+        !Number.isFinite(fix.lon) ||
+        !Number.isFinite(fix.accuracy) ||
+        fix.accuracy > MAX_ACCURACY_METERS
+      ) {
+        return [];
+      }
+      updateHeading(fix);
+      const events: AlertEvent[] = [];
+      const offAhead = (cam: Camera): number =>
+        heading === null ? 180 : angleDiffDegrees(bearingDegrees(fix, cam), heading);
+
+      // Tracked cameras: reminders, passes, re-arming and forgetting.
+      for (const [id, entry] of state) {
+        const d = haversineMeters(fix, entry.camera);
+        if (entry.stage === 'passed') {
+          // Re-arm once clearly past: `rearmMeters` beyond both the camera and the closest
+          // approach. The second condition stops a heading wobble far from the camera from
+          // re-alerting it.
+          if (d > rearmMeters && d >= entry.closest + rearmMeters) state.delete(id);
+          continue;
+        }
+        entry.closest = Math.min(entry.closest, d);
+        if (d > forgetMeters) {
+          state.delete(id);
+          continue;
+        }
+        if (heading === null) continue;
+        const off = offAhead(entry.camera);
+        if (off > BEHIND_DEG) {
+          entry.stage = 'passed';
+          events.push({ kind: 'passed', camera: entry.camera, distanceMeters: d });
+        } else if (entry.stage === 'approached' && d <= reminderMeters) {
+          entry.stage = 'reminded';
+          events.push({ kind: 'reminder', camera: entry.camera, distanceMeters: d });
+        }
+      }
+
+      // New approaches.
+      if (heading !== null) {
+        const alertDistance =
+          fix.speed !== undefined && fix.speed >= HIGH_SPEED_MPS
+            ? Math.max(baseDistance, HIGH_SPEED_DISTANCE_METERS)
+            : baseDistance;
+        for (const cam of index.near(fix, alertDistance)) {
+          if (!types.has(cam.type) || state.has(cam.id)) continue;
+          if (offAhead(cam) > AHEAD_TOLERANCE_DEG) continue;
+          if (!isRelevantToTravel(cam, heading)) continue;
+          const d = haversineMeters(fix, cam);
+          state.set(cam.id, {
+            camera: cam,
+            stage: d <= reminderMeters ? 'reminded' : 'approached',
+            closest: d,
+          });
+          events.push({ kind: 'approach', camera: cam, distanceMeters: d });
+        }
+      }
+
+      return events.sort((a, b) => a.distanceMeters - b.distanceMeters);
+    },
+    reset(): void {
+      state.clear();
+      heading = null;
+      anchor = null;
+    },
+  };
+}

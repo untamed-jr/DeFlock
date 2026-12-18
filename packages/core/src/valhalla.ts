@@ -1,0 +1,233 @@
+import { decodePolyline } from './polyline';
+import type { LatLng, Maneuver, ManeuverType, Route, RouteRequest } from './types';
+
+const METERS_PER_MILE = 1609.344;
+const METERS_PER_KM = 1000;
+const INVALID = 'Invalid Valhalla response';
+
+/** Valhalla returned an error body (for example 442 "No path could be found for input"). */
+export class ValhallaError extends Error {
+  readonly code: number;
+  constructor(code: number, message: string) {
+    super(message);
+    this.name = 'ValhallaError';
+    this.code = code;
+  }
+  /** True when Valhalla could not find a route (see `isValhallaNoRouteCode`). */
+  get noRoute(): boolean {
+    return isValhallaNoRouteCode(this.code);
+  }
+}
+
+/**
+ * Whether a Valhalla `error_code` means "no route for these points" rather than a bad request or
+ * an outage: 170 (locations in unconnected regions), 171 (no suitable road near a location) and
+ * 440–449 (path errors, such as 442 "No path could be found for input"). The relay forwards these
+ * as `400 {error: "upstream_rejected", code}`.
+ */
+export function isValhallaNoRouteCode(code: number): boolean {
+  return code === 170 || code === 171 || (code >= 440 && code <= 449);
+}
+
+function trim6(p: LatLng): LatLng {
+  return { lat: Math.round(p.lat * 1e6) / 1e6, lon: Math.round(p.lon * 1e6) / 1e6 };
+}
+
+/**
+ * Builds a Valhalla `/route` request body. Units and language are sent top-level (current Valhalla
+ * and Stadia) and in `directions_options` (older deployments). `alternates` is omitted on multipoint routes, which
+ * Valhalla doesn't support.
+ */
+export function buildValhallaRequest(req: RouteRequest): Record<string, unknown> {
+  const units = req.units === 'metric' ? 'kilometers' : 'miles';
+  const via = req.via ?? [];
+  const body: Record<string, unknown> = {
+    locations: [
+      { ...trim6(req.origin), type: 'break' },
+      ...via.map((p) => ({ ...trim6(p), type: 'via' })),
+      { ...trim6(req.destination), type: 'break' },
+    ],
+    costing: 'auto',
+    units,
+    language: 'en-US',
+    directions_options: { units, language: 'en-US' },
+    id: 'sightroute',
+  };
+  if (req.alternates && req.alternates > 0 && via.length === 0) {
+    body.alternates = Math.floor(req.alternates);
+  }
+  if (req.excludeLocations && req.excludeLocations.length > 0) {
+    body.exclude_locations = req.excludeLocations.map(trim6);
+  }
+  return body;
+}
+
+/**
+ * Valhalla's integer maneuver types (see the Valhalla turn-by-turn API reference) mapped to ours.
+ * Ramp, exit, fork and merge lose their side; the instruction text still carries it.
+ */
+const MANEUVER_TYPES: Record<number, ManeuverType> = {
+  0: 'other', // kNone
+  1: 'depart', // kStart
+  2: 'depart', // kStartRight
+  3: 'depart', // kStartLeft
+  4: 'arrive', // kDestination
+  5: 'arrive', // kDestinationRight
+  6: 'arrive', // kDestinationLeft
+  7: 'straight', // kBecomes
+  8: 'straight', // kContinue
+  9: 'slight_right', // kSlightRight
+  10: 'right', // kRight
+  11: 'sharp_right', // kSharpRight
+  12: 'uturn', // kUturnRight
+  13: 'uturn', // kUturnLeft
+  14: 'sharp_left', // kSharpLeft
+  15: 'left', // kLeft
+  16: 'slight_left', // kSlightLeft
+  17: 'ramp', // kRampStraight
+  18: 'ramp', // kRampRight
+  19: 'ramp', // kRampLeft
+  20: 'exit', // kExitRight
+  21: 'exit', // kExitLeft
+  22: 'fork', // kStayStraight
+  23: 'fork', // kStayRight
+  24: 'fork', // kStayLeft
+  25: 'merge', // kMerge
+  26: 'roundabout', // kRoundaboutEnter
+  27: 'roundabout', // kRoundaboutExit
+  // 28–36: ferry and transit; 39–43: elevator, steps, escalator, building → 'other'
+  37: 'merge', // kMergeRight
+  38: 'merge', // kMergeLeft
+};
+
+export function mapValhallaManeuverType(code: number): ManeuverType {
+  return MANEUVER_TYPES[code] ?? 'other';
+}
+
+type Json = Record<string, unknown>;
+
+function isObject(v: unknown): v is Json {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function num(v: unknown): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(INVALID);
+  return v;
+}
+
+function optString(v: unknown): string | undefined {
+  return typeof v === 'string' && v.length > 0 ? v : undefined;
+}
+
+function unitFactor(units: unknown): number {
+  return units === 'miles' || units === 'mi' ? METERS_PER_MILE : METERS_PER_KM;
+}
+
+/** Up to two street names of the longest maneuvers, in route order. */
+function summarize(maneuvers: Maneuver[]): string {
+  const byName = new Map<string, { length: number; first: number }>();
+  maneuvers.forEach((m, i) => {
+    const name = m.streetNames[0];
+    if (!name) return;
+    const entry = byName.get(name);
+    if (entry) entry.length += m.lengthMeters;
+    else byName.set(name, { length: m.lengthMeters, first: i });
+  });
+  return [...byName.entries()]
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, 2)
+    .sort((a, b) => a[1].first - b[1].first)
+    .map(([name]) => name)
+    .join(', ');
+}
+
+function parseTrip(trip: unknown, id: string): Route {
+  if (!isObject(trip) || !Array.isArray(trip.legs) || trip.legs.length === 0) {
+    throw new TypeError(INVALID);
+  }
+  if (!isObject(trip.summary)) throw new TypeError(INVALID);
+  const factor = unitFactor(trip.units);
+  const shape: LatLng[] = [];
+  const maneuvers: Maneuver[] = [];
+
+  for (const leg of trip.legs) {
+    if (!isObject(leg) || typeof leg.shape !== 'string' || !Array.isArray(leg.maneuvers)) {
+      throw new TypeError(INVALID);
+    }
+    let legShape: LatLng[];
+    try {
+      legShape = decodePolyline(leg.shape, 6);
+    } catch {
+      throw new TypeError(INVALID);
+    }
+    // Legs share their boundary point; drop the duplicate when concatenating.
+    const offset = shape.length === 0 ? 0 : shape.length - 1;
+    shape.push(...(shape.length === 0 ? legShape : legShape.slice(1)));
+    for (const m of leg.maneuvers) {
+      if (!isObject(m)) throw new TypeError(INVALID);
+      const maneuver: Maneuver = {
+        type: mapValhallaManeuverType(num(m.type)),
+        instruction: typeof m.instruction === 'string' ? m.instruction : '',
+        streetNames: Array.isArray(m.street_names)
+          ? m.street_names.filter((s): s is string => typeof s === 'string')
+          : [],
+        beginShapeIndex: num(m.begin_shape_index) + offset,
+        endShapeIndex: num(m.end_shape_index) + offset,
+        lengthMeters: num(m.length) * factor,
+        timeSeconds: num(m.time),
+      };
+      const pre = optString(m.verbal_pre_transition_instruction);
+      const post = optString(m.verbal_post_transition_instruction);
+      if (pre) maneuver.verbalPre = pre;
+      if (post) maneuver.verbalPost = post;
+      if (maneuver.endShapeIndex >= offset + legShape.length || maneuver.beginShapeIndex < offset) {
+        throw new TypeError(INVALID);
+      }
+      maneuvers.push(maneuver);
+    }
+  }
+  if (shape.length === 0) throw new TypeError(INVALID);
+
+  return {
+    id,
+    shape,
+    distanceMeters: num(trip.summary.length) * factor,
+    durationSeconds: num(trip.summary.time),
+    maneuvers,
+    summary: summarize(maneuvers),
+  };
+}
+
+/**
+ * Parses a Valhalla `/route` response (`trip` plus optional `alternates: [{ trip }]`) into routes,
+ * main route first. Accepts the parsed object or the raw JSON text.
+ *
+ * Throws `ValhallaError` for a Valhalla error body and `TypeError('Invalid Valhalla response')`
+ * for anything malformed.
+ */
+export function parseValhallaResponse(json: unknown): Route[] {
+  let data = json;
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data) as unknown;
+    } catch {
+      throw new TypeError(INVALID);
+    }
+  }
+  if (!isObject(data)) throw new TypeError(INVALID);
+  if (typeof data.error_code === 'number') {
+    throw new ValhallaError(
+      data.error_code,
+      typeof data.error === 'string' ? data.error : 'Routing error',
+    );
+  }
+  const base = typeof data.id === 'string' && data.id.length > 0 ? data.id : 'route';
+  const routes = [parseTrip(data.trip, `${base}-0`)];
+  if (Array.isArray(data.alternates)) {
+    data.alternates.forEach((alt, i) => {
+      if (!isObject(alt)) throw new TypeError(INVALID);
+      routes.push(parseTrip(alt.trip, `${base}-${i + 1}`));
+    });
+  }
+  return routes;
+}
