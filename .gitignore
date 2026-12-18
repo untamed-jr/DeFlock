@@ -17,3 +17,4 @@ apps/mobile/android/
 *.keystore
 *.mobileprovision
 google-services*.json
+site/data/

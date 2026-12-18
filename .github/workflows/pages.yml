@@ -1,0 +1,85 @@
+# Publishes the static site (site/) plus a freshly built camera dataset (site/data/) to
+# GitHub Pages.
+#
+# Design notes:
+# - A Pages deploy replaces the whole site, so EVERY run rebuilds site/data/ from
+#   OpenStreetMap. Deploying site/ alone would take the dataset offline.
+# - If the Overpass query still fails after the tool's own retries, or returns fewer than
+#   MIN_CAMERAS cameras (a sign of a partial or empty answer), the build job fails, nothing
+#   is deployed, and the previous deployment stays live.
+# - The nightly schedule lives only in camera-data.yml, which calls this workflow
+#   (workflow_call). Overpass is therefore queried once per night, not twice.
+# - The dataset is also kept as a plain artifact (camera-data) for inspection.
+#
+# Repo setting needed once: Settings > Pages > Build and deployment > Source: GitHub Actions.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'tools/camera-data/**'
+      - 'packages/core/src/dataset.ts'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+env:
+  # Sanity floor: refuse to publish a dataset smaller than this. The first live build
+  # (2026-12-18) found 150,790 US cameras; a result far below that means Overpass answered
+  # with an empty or partial set (e.g. the US area was missing). Raise it as the data grows.
+  MIN_CAMERAS: '50000'
+
+jobs:
+  build:
+    name: Build site and camera data
+    runs-on: ubuntu-latest
+    # Overpass query (up to 15 min each) plus retries with backoff.
+    timeout-minutes: 120
+    concurrency:
+      group: pages-build
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build camera dataset from OpenStreetMap
+        run: npm run build -w tools/camera-data -- --out site/data --min-count "$MIN_CAMERAS"
+      - name: Keep the dataset as an artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: camera-data
+          path: site/data/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # One deployment at a time; a queued deploy waits rather than cancelling a running one.
+    # Concurrency is set per job, not per workflow, so it also applies cleanly when
+    # camera-data.yml calls this workflow.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

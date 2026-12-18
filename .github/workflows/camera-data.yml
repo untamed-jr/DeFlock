@@ -1,0 +1,30 @@
+# Nightly camera dataset refresh.
+#
+# Runs at 07:17 UTC every night and on manual dispatch. It calls pages.yml, which builds the
+# dataset from OpenStreetMap (one Overpass query), uploads it as the camera-data artifact and
+# deploys it with the site to GitHub Pages in the same run. Building and deploying in one
+# place keeps every Pages deploy complete: a deploy always replaces the whole site.
+#
+# This is the only file with the cron, so Overpass is queried once per night.
+# Note: GitHub disables scheduled workflows after 60 days without repository activity;
+# re-enable it from the Actions tab if that happens.
+name: Camera data
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build and publish camera data
+    # A called workflow can only use permissions its caller grants, so grant the Pages
+    # deployment permissions here.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
