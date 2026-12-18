@@ -56,9 +56,13 @@ export interface UseCameraAlertsOptions {
   /** In-trip mute: silences the chime and the voice. The card and vibration stay. */
   muted?: boolean;
   /**
-   * When set, only these cameras alert (route mode: the cameras on the active route). The engine
-   * knows nothing about roads, so without this a camera on a parallel street or an overpass can
-   * alert. Leave undefined or null in Drive mode and while off the route.
+   * When set, only these cameras can start an alert (route mode: the cameras on the active
+   * route). The engine knows nothing about roads, so without this a camera on a parallel street
+   * or an overpass can alert. Leave undefined or null in Drive mode and while off the route.
+   *
+   * The engine never sees a camera outside the set, so nothing is used up: when the set changes
+   * or is lifted, such a camera alerts on the next fix if it is ahead and in range. Changing the
+   * set keeps the engine and its state, so cameras already announced are not announced again.
    */
   onlyCameraIds?: ReadonlySet<string> | null;
   deps?: Partial<CameraAlertDeps>;
@@ -78,9 +82,8 @@ const VOICE_LINE_TTL_MS = 8000;
 /** Gap between the end of the chime and the voice. */
 const AFTER_CHIME_MS = 150;
 /**
- * Failsafes for the card. Core's engine forgets a camera without a `passed` event when the driver
- * turns away from it, so the card also goes when the camera is this far beyond the alert
- * distance, or the driver is clearly moving away from it.
+ * Failsafes for the card, on top of the engine's `passed` event: the card also goes when the
+ * camera is this far beyond the alert distance, or the driver is clearly moving away from it.
  */
 const FORGET_MARGIN_METERS = 100;
 const MOVING_AWAY_METERS = 150;
@@ -122,6 +125,13 @@ export function useCameraAlerts(
   const deps = useMemo(() => ({ ...defaultDeps, ...options.deps }), [options.deps]);
   const createEngine = deps.createEngine;
 
+  // The fix handler and the engine read the latest values without being recreated.
+  const onlyCameraIds = options.onlyCameraIds ?? null;
+  const live = useRef({ settings, muted, deps, onlyCameraIds });
+  useEffect(() => {
+    live.current = { settings, muted, deps, onlyCameraIds };
+  });
+
   const typesKey = settings.alertTypes.join(',');
   const engine = useMemo(
     () =>
@@ -129,6 +139,12 @@ export function useCameraAlerts(
         ? createEngine(index, {
             types: [...settings.alertTypes],
             distanceMeters: settings.alertDistanceMeters,
+            // Read on every fix. The set is not a dependency of the engine: a new engine would
+            // forget what it has already announced.
+            isCandidate: (camera) => {
+              const only = live.current.onlyCameraIds;
+              return !only || only.has(camera.id);
+            },
           })
         : null,
     // `typesKey` stands for the array's contents.
@@ -138,13 +154,6 @@ export function useCameraAlerts(
 
   const tracked = useRef(new Map<string, Tracked>());
   const [alert, setAlert] = useState<ActiveAlert | null>(null);
-
-  // The fix handler reads the latest settings without being recreated.
-  const onlyCameraIds = options.onlyCameraIds ?? null;
-  const live = useRef({ settings, muted, deps, onlyCameraIds });
-  useEffect(() => {
-    live.current = { settings, muted, deps, onlyCameraIds };
-  });
 
   const publish = useCallback(() => {
     const next = pickActive(tracked.current);
@@ -171,7 +180,7 @@ export function useCameraAlerts(
   const handleFix = useCallback(
     (fix: Fix) => {
       if (!engine || !isUsableFix(fix)) return;
-      const { settings: s, muted: isMuted, deps: d, onlyCameraIds: only } = live.current;
+      const { settings: s, muted: isMuted, deps: d } = live.current;
       const map = tracked.current;
       const events = engine.update(fix);
 
@@ -192,8 +201,6 @@ export function useCameraAlerts(
         if (event.kind === 'passed') {
           map.delete(event.camera.id);
         } else if (event.kind === 'approach') {
-          // Not on the route being driven: a parallel street or an overpass.
-          if (only && !only.has(event.camera.id)) continue;
           map.set(event.camera.id, {
             camera: event.camera,
             distance: event.distanceMeters,

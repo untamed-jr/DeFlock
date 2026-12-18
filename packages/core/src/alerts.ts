@@ -31,6 +31,16 @@ export interface AlertEngineOptions {
   reminderMeters?: number;
   /** A passed camera can alert again once the driver is this far past it. Default 100 m. */
   rearmMeters?: number;
+  /**
+   * Limits which cameras can start an alert, for example to the cameras on the active route.
+   * Called on every `update` for each camera that would otherwise alert, so the answer can change
+   * during a trip (off route, reroute) without recreating the engine and losing its state.
+   *
+   * A camera that is not a candidate is not seen at all: nothing is recorded for it, so it alerts
+   * as soon as it becomes a candidate while ahead and in range. A camera that has already alerted
+   * finishes its pass (`reminder`, `passed`) even if it stops being a candidate.
+   */
+  isCandidate?: (camera: Camera) => boolean;
 }
 
 export interface AlertEngine {
@@ -71,7 +81,8 @@ type Stage = 'approached' | 'reminded' | 'passed';
  * - Heading comes from the fix when moving; otherwise from the bearing between fixes at least
  *   max(10 m, accuracy) apart. Below 1 m/s the last heading is held. With no heading yet, no new
  *   alerts are raised.
- * - Only cameras ahead (within 60° of the heading) whose facing suits the travel direction alert.
+ * - Only cameras ahead (within 60° of the heading) whose facing suits the travel direction alert,
+ *   and only those `isCandidate` accepts, when it is given.
  * - Each camera alerts once per pass: `approach`, then `reminder` at `reminderMeters`, then
  *   `passed` once it has been behind for 2 accepted fixes (also when the driver turns away from
  *   it or it drops out of range, so the UI can dismiss the alert). Until `reset()`, every
@@ -84,6 +95,7 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
   const baseDistance = opts.distanceMeters ?? 500;
   const reminderMeters = opts.reminderMeters ?? 150;
   const rearmMeters = opts.rearmMeters ?? 100;
+  const isCandidate = opts.isCandidate;
   /** Tracked cameras farther than this are forgotten (the driver turned away without passing). */
   const forgetMeters = Math.max(baseDistance, HIGH_SPEED_DISTANCE_METERS) + rearmMeters;
 
@@ -188,6 +200,9 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
           if (!types.has(cam.type) || state.has(cam.id)) continue;
           if (offAhead(cam) > AHEAD_TOLERANCE_DEG) continue;
           if (!isRelevantToTravel(cam, heading)) continue;
+          // Last, and before any state is written: a camera filtered out here must be able to
+          // alert on a later fix, once it is a candidate.
+          if (isCandidate && !isCandidate(cam)) continue;
           const d = haversineMeters(fix, cam);
           state.set(cam.id, {
             camera: cam,
