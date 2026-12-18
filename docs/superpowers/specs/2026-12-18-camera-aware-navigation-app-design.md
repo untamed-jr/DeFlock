@@ -109,13 +109,13 @@ Store positioning is **privacy and awareness**, not evading police or enforcemen
 
 ## 6. Approaches considered
 
-| Area | Options | Chosen | Why |
-|---|---|---|---|
-| App framework | Expo/React Native · Flutter · two native apps | **Expo/RN + TS** | One codebase, cloud iOS builds without a Mac, strong MapLibre bindings, and native modules where needed (foldable posture). Native apps would double the work; Flutter's MapLibre and foldable story is weaker. |
-| Routing | Hosted Valhalla (Stadia) behind our relay · self-hosted Valhalla · on-device routing | **Stadia behind relay, provider-agnostic** | Free to start. Supports excluding locations and polygons. The relay hides the key and keeps it no-log. Self-hosting is the escape hatch. On-device needs gigabytes of graph data per region. |
-| Camera checks | Server-side · on-device | **On-device** | Location never leaves the phone for alerts, works offline, and is simpler to make private. |
-| Camera dataset delivery | Live Overpass queries from the app · nightly prebuilt dataset | **Nightly prebuilt dataset** | Overpass isn't for app traffic. A nightly GitHub Action builds a compact, versioned dataset split by region and publishes it to GitHub Pages. The app downloads a region once and updates it in the background. |
-| Donations | In-app IAP tip jar · external link in app · website and README only | **Website and README only** | Lowest review risk. An IAP tip jar can come later. |
+| Area                    | Options                                                                              | Chosen                                     | Why                                                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App framework           | Expo/React Native · Flutter · two native apps                                        | **Expo/RN + TS**                           | One codebase, cloud iOS builds without a Mac, strong MapLibre bindings, and native modules where needed (foldable posture). Native apps would double the work; Flutter's MapLibre and foldable story is weaker. |
+| Routing                 | Hosted Valhalla (Stadia) behind our relay · self-hosted Valhalla · on-device routing | **Stadia behind relay, provider-agnostic** | Free to start. Supports excluding locations and polygons. The relay hides the key and keeps it no-log. Self-hosting is the escape hatch. On-device needs gigabytes of graph data per region.                    |
+| Camera checks           | Server-side · on-device                                                              | **On-device**                              | Location never leaves the phone for alerts, works offline, and is simpler to make private.                                                                                                                      |
+| Camera dataset delivery | Live Overpass queries from the app · nightly prebuilt dataset                        | **Nightly prebuilt dataset**               | Overpass isn't for app traffic. A nightly GitHub Action builds a compact, versioned dataset split by region and publishes it to GitHub Pages. The app downloads a region once and updates it in the background. |
+| Donations               | In-app IAP tip jar · external link in app · website and README only                  | **Website and README only**                | Lowest review risk. An IAP tip jar can come later.                                                                                                                                                              |
 
 ## 7. The design as the user meets it
 
@@ -128,6 +128,7 @@ Store positioning is **privacy and awareness**, not evading police or enforcemen
 Then the location permission explainer, then the system prompt. If the user declines, the app still works as a map and planner.
 
 **Home (map).**
+
 - Full-bleed map centered on the user, with camera markers color-coded by type.
 - A floating search bar at the top.
 - Bottom-right buttons for recenter, layers (camera types, light/dark) and **Drive** (alerts only, no route).
@@ -136,12 +137,14 @@ Then the location permission explainer, then the system prompt. If the user decl
 **Search.** Recent searches (on-device) and Home and Work shortcuts. Results come from the relay's autocomplete.
 
 **Route preview.**
+
 - 1–3 route cards: duration, distance and a camera-count chip.
 - An **Avoid cameras** switch at the top, defaulting to the last choice.
 - When avoiding, the card shows "Avoids 7 of 9 cameras · +5 min". Cameras still on a route are highlighted on the line.
 - **Go** starts navigation.
 
 **Navigation.**
+
 - Big maneuver banner at the top: arrow, distance and street.
 - Bottom bar: ETA, time left, distance left, and an end button.
 - **Camera approaching** card: type icon, distance counting down, a chime and a voice line ("License plate camera ahead, 500 feet"), and haptics.
@@ -150,6 +153,7 @@ Then the location permission explainer, then the system prompt. If the user decl
 - Keeps working in the background.
 
 **Settings.**
+
 - Alerts: sound, voice, vibration, alert distance, camera types.
 - Units, map theme, keep screen awake.
 - Clear recent searches and favorites.
@@ -157,6 +161,7 @@ Then the location permission explainer, then the system prompt. If the user decl
 - About: open source, licences, OSM attribution, privacy policy link, "Free forever, no catch", and a link to the website, where the donate link lives.
 
 **Foldables.**
+
 - Unfolded: the map plus a side panel for search, route list and turn list.
 - Half-folded (tabletop): the map in the top half and the guidance and turn list in the bottom half.
 - iPhone Duo: adopts Apple's resizable-layout guidance; nothing important under the hinge or camera reserved regions; supports its vertical navigation controls where the SDK allows.
@@ -177,6 +182,7 @@ docs/                Specs, architecture, release process, account setup guide f
 ```
 
 **Camera-avoidance loop (in `packages/core`, called by the app).**
+
 1. Request the route with alternatives.
 2. Score each route by the cameras within about 25 m of its line whose facing direction matches the travel direction (unknown direction counts as matching).
 3. If avoiding: exclude the hit cameras (Valhalla `exclude_locations`, or small `exclude_polygons` where supported) and re-request, up to N rounds.
@@ -196,7 +202,6 @@ docs/                Specs, architecture, release process, account setup guide f
 - Exact thresholds (alert distances, off-route tolerance, detour cap) with sensible defaults.
 - The visual design system: one accent color, calm, high contrast, dark-first while driving.
 - Dataset format details and region split.
-
 
 ## 10a. Builder's calls (settled after review; owner may override)
 

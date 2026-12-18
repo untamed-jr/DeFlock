@@ -1,0 +1,12 @@
+node_modules
+package-lock.json
+dist
+build
+.expo
+ios
+android
+coverage
+site/data
+apps/mobile/assets/data
+CHANGELOG.md
+.wrangler

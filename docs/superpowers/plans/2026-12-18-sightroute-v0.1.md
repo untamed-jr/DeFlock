@@ -5,6 +5,7 @@
 **Goal:** Ship Sightroute 0.1.0, a free iOS/Android navigation app. It shows plate-reader (ALPR), speed and red-light cameras, alerts on the device when you approach them, and plans "Privacy routes" that avoid ALPRs. The repo, site, store kit and releases are open source.
 
 **Architecture:**
+
 - npm-workspaces monorepo.
 - Pure-TypeScript `packages/core` holds all geo, alert, routing and parsing logic, unit-tested with Vitest.
 - The Expo app (`apps/mobile`) is a thin UI over core.
@@ -12,6 +13,7 @@
 - A Node CLI (`tools/camera-data`) builds the nationwide camera dataset from OpenStreetMap nightly and publishes it with the static site (`site/`) on GitHub Pages.
 
 **Tech Stack:**
+
 - Node 22, npm 10 workspaces, TypeScript (strict), Prettier 3, ESLint (flat config), Vitest.
 - App: Expo SDK 58 (React Native 0.89, React 19.3), expo-router, @maplibre/maplibre-react-native 11, zustand 5, expo-location / expo-task-manager / expo-speech / expo-haptics / expo-audio / expo-file-system / expo-keep-awake.
 - Relay: Wrangler 4. Releases: release-please. Builds: EAS.
@@ -77,7 +79,7 @@ packages/core/src/{types,geo,polyline,spatial,direction,match,planner,progress,a
 tools/camera-data/src/{overpass,normalize,build,cli}.ts + tests/
 workers/relay/src/{index,upstream,ratelimit,sanitize}.ts + tests/, wrangler.toml
 apps/mobile/ (Expo app; layout in Tasks 6–12)
-modules/fold-posture/ (local Expo module)
+apps/mobile/modules/fold-posture/ (local Expo module; autolinked from the app's modules/ dir)
 site/ (static: index.html, privacy.html, terms.html, support.html, assets/, data/ generated)
 store/ (copy, review notes, privacy answers, screenshot specs), brand/ (logo SVGs, icon sources)
 docs/{architecture,owner-setup,release,privacy-data-flows}.md
@@ -106,6 +108,7 @@ docs/{architecture,owner-setup,release,privacy-data-flows}.md
 **Files:** `packages/core/src/{types,geo,polyline,format}.ts`, `tests/{geo,polyline,format}.test.ts`
 
 **Produces (exact):**
+
 ```ts
 export type LatLng = { lat: number; lon: number };
 export type CameraType = 'alpr' | 'speed' | 'red_light';
@@ -133,6 +136,7 @@ spokenDistance(meters: number, units: Units): string      // "500 feet", "a quar
 ```
 
 Tests:
+
 - `haversineMeters({lat:0,lon:0},{lat:0,lon:1})` ≈ 111195 ±1.
 - bearing from (0,0) to (1,0) = 0; to (0,1) = 90.
 - `angleDiffDegrees(350,10) = 20`.
@@ -145,6 +149,7 @@ Tests:
 **Files:** `packages/core/src/{spatial,direction,match}.ts`, `tests/{spatial,direction,match}.test.ts`
 
 **Produces:**
+
 ```ts
 class CameraIndex { constructor(cameras: Camera[], cellDegrees?: number /*0.01*/); near(p: LatLng, radiusMeters: number): Camera[]; within(bbox: {minLat:number;minLon:number;maxLat:number;maxLon:number}): Camera[]; get size(): number }
 isRelevantToTravel(camera: Camera, travelBearing: number, toleranceDeg?: number /*60*/): boolean
@@ -154,6 +159,7 @@ camerasOnRoute(shape: LatLng[], index: CameraIndex, opts?: { bufferMeters?: numb
 ```
 
 Tests:
+
 - `near` excludes points just outside the radius and works across cell borders.
 - A perpendicular camera (facing 90° on a road heading 0°) is not relevant; one facing 180° is.
 - A camera 20 m off the line is a hit and one 40 m off is not.
@@ -165,6 +171,7 @@ Tests:
 **Files:** `packages/core/src/{valhalla,pelias}.ts`, `tests/fixtures/{valhalla-route.json,pelias-autocomplete.json}`, tests
 
 **Produces:**
+
 ```ts
 buildValhallaRequest(req: RouteRequest): Record<string, unknown>
   // costing "auto", directions_options {units: miles|kilometers}, alternates, exclude_locations [{lat,lon}], id
@@ -175,6 +182,7 @@ roundForPrivacy(p: LatLng, decimals?: number /*2*/): LatLng
 ```
 
 Tests:
+
 - Fixture parses to N routes with the correct distance in meters (Valhalla's `length` × 1609.344 for miles).
 - Maneuver types map correctly (Valhalla type 10 → `right`, 15 → `left`, 4 → `arrive`).
 - Malformed JSON throws `TypeError('Invalid Valhalla response')`.
@@ -185,6 +193,7 @@ Tests:
 **Files:** `packages/core/src/{planner,progress,alerts,dataset,index}.ts`, tests
 
 **Produces:**
+
 ```ts
 interface ScoredRoute extends Route { hits: RouteCameraHit[]; cameraCount: number }
 interface PlannedRoutes { routes: ScoredRoute[]; recommendedId: string; mode: 'fastest'|'privacy'; avoidedCount: number; unavoidableCount: number; baselineCameraCount: number }
@@ -202,6 +211,7 @@ decodeDataset(c: CompactDataset): { generatedAt: string; cameras: Camera[] }
 ```
 
 **Planner algorithm:**
+
 1. Request with `alternates: 2`, then score each route.
 2. If `privacy` is set and the best route has hits of `avoidTypes`: repeat up to `maxRounds` times, each round adding all hit cameras to `excludeLocations` (cumulative) and re-requesting.
 3. Pool all routes and drop any over the cap, where cap = max(fastest × detourRatio, fastest + detourSeconds).
@@ -213,6 +223,7 @@ decodeDataset(c: CompactDataset): { generatedAt: string; cameras: Camera[] }
 Speed-aware alert distance: with speed ≥ 20 m/s, use `max(distanceMeters, 800)`.
 
 The alert engine:
+
 - ignores fixes with accuracy > 100 m;
 - considers only cameras ahead, meaning the bearing to the camera is within 60° of the heading (use the heading from the fix, or the bearing from the last fix);
 - applies `isRelevantToTravel`.
@@ -220,6 +231,7 @@ The alert engine:
 `index.ts` re-exports everything.
 
 Tests:
+
 - Planner with a fake provider: returns a camera-free alternate within the cap; drops an alternate over the cap; `stops after maxRounds and reports unavoidable`; makes no extra requests when `privacy` is false.
 - `requires 2 consecutive off-route fixes`.
 - Snapping mid-route gives the correct remaining distance within 1%.
@@ -231,6 +243,7 @@ Tests:
 **Files:** `tools/camera-data/src/{overpass,normalize,build,cli}.ts`, tests and fixture, `.github/workflows/camera-data.yml`, `.github/workflows/pages.yml`
 
 **Overpass query** (US area, `[out:json][timeout:900]`):
+
 - `node["man_made"="surveillance"]["surveillance:type"="ALPR"]`
 - `node["highway"="speed_camera"]`
 - `node["enforcement"="maxspeed"]` and `relation["enforcement"~"maxspeed|traffic_signals"]`: device member nodes, using the relation's type.
@@ -239,6 +252,7 @@ Tests:
 Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Sightroute-data-builder (github.com/untamed-jr/DeFlock)".
 
 **Normalize:**
+
 - `id` = `osm-n{id}`.
 - Type mapping as above.
 - `directions` parsed from `direction` or `camera:direction` (numbers, `;`-lists or cardinals N/NE/…).
@@ -246,6 +260,7 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 - Skip elements without coordinates, or with lat/lon outside [-90, 90] / [-180, 180]; dedupe by id.
 
 **Build:**
+
 - Writes `site/data/cameras.v1.json`, the compact JSON.
 - Writes `site/data/manifest.json`: `{version:1, generatedAt, count, countsByType, sha256, bytes, license:"ODbL-1.0", attribution:"© OpenStreetMap contributors"}`.
 - Prints a report.
@@ -253,6 +268,7 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 **CLI:** `npm run build -w tools/camera-data -- --out site/data [--fixture path]`. The bundled app snapshot is copied to `apps/mobile/assets/data/cameras.v1.json` with `--app-snapshot`.
 
 **Workflows:**
+
 - `camera-data.yml`: nightly cron `17 7 * * *` plus manual dispatch. Builds the data and uploads it as an artifact, then calls the pages workflow.
 - `pages.yml`: builds `site/` plus data and deploys to GitHub Pages (actions/deploy-pages). Runs on push to main when `site/**` changes, and on dispatch.
 
@@ -264,15 +280,16 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 
 **Routes:**
 
-| Method and path | Upstream |
-|---|---|
-| `GET /v1/health` | none: returns `{ok:true}` |
-| `POST /v1/route` | Valhalla JSON body → `${UPSTREAM_BASE}/route/v1` |
-| `GET /v1/autocomplete?text=&lat=&lon=` | `${UPSTREAM_BASE}/geocoding/v1/autocomplete` |
-| `GET /v1/search?text=&lat=&lon=` | `/geocoding/v1/search` |
-| `GET /v1/reverse?lat=&lon=` | `/geocoding/v1/reverse` |
+| Method and path                        | Upstream                                         |
+| -------------------------------------- | ------------------------------------------------ |
+| `GET /v1/health`                       | none: returns `{ok:true}`                        |
+| `POST /v1/route`                       | Valhalla JSON body → `${UPSTREAM_BASE}/route/v1` |
+| `GET /v1/autocomplete?text=&lat=&lon=` | `${UPSTREAM_BASE}/geocoding/v1/autocomplete`     |
+| `GET /v1/search?text=&lat=&lon=`       | `/geocoding/v1/search`                           |
+| `GET /v1/reverse?lat=&lon=`            | `/geocoding/v1/reverse`                          |
 
 **Rules:**
+
 - Requires the header `X-Sightroute-Client: <APP_TOKEN>`; otherwise 401.
 - Upstream gets the API key appended (`api_key`) from secret `UPSTREAM_API_KEY`.
 - **No** client headers are forwarded: build a fresh `Headers` with only `content-type` and `accept`.
@@ -283,10 +300,12 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 - Response headers: `cache-control: no-store`.
 
 **`wrangler.toml`:**
+
 - `observability.enabled = false`, `logpush = false`, no `console.log` anywhere in src.
 - Vars: `UPSTREAM_BASE = "https://api.stadiamaps.com"`. Secrets: `UPSTREAM_API_KEY`, `APP_TOKEN`.
 
 **Tests** (Vitest with a stubbed `fetch`):
+
 - 401 without the header.
 - Strips `cf-connecting-ip`, `user-agent` and `x-forwarded-for` from the upstream request.
 - Rounds the bias.
@@ -301,6 +320,7 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 **Files** (in `apps/mobile/src/`): `app/_layout.tsx`, `app/onboarding.tsx`, `app/settings.tsx`, `app/about.tsx`, `theme/{tokens,useTheme}.ts`, `state/{settings,places}.ts`, `i18n/en.ts`, `components/{Button,Card,Sheet,IconButton,Toggle,ListRow,Screen}.tsx`
 
 **Produces:**
+
 - `useSettings()`, a persisted zustand store keyed `sightroute.settings.v1` in AsyncStorage. Fields:
   - `{ units: Units; theme: 'system'|'light'|'dark'; alertTypes: CameraType[]; alertSound: boolean; alertVoice: boolean; alertHaptics: boolean; alertDistanceMeters: number; privacyRouteDefault: boolean; avoidEnforcementCameras: boolean; keepAwake: boolean; onboarded: boolean }`
   - Defaults: imperial, system, all types, true, true, true, 500, true, false, true, false.
@@ -313,6 +333,7 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 - All UI strings live in `i18n/en.ts` with no inline literals. The copy follows the spec (onboarding cards, "Free forever. No account. Your trips stay on your phone.").
 
 **Screens:**
+
 - Onboarding (3 cards, then a location explainer that calls `requestForegroundPermissionsAsync` only).
 - Settings, with all the fields above plus "Clear recent searches & favorites" and camera data status from Task 9.
 - About: version, open source link, licences, OSM attribution, privacy policy link, "Free forever. No ads, no tracking, no accounts.", and the website link.
@@ -324,12 +345,14 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 **Files:** `apps/mobile/src/app/index.tsx`, `src/map/{MapScreen,CameraLayer,RouteLayer,styles,useUserLocation}.tsx`, `src/data/{cameras,useCameraIndex}.ts`, `assets/icons/{alpr,speed,red_light}.png`
 
 **Produces:**
+
 - `loadCameras(): Promise<{ generatedAt; cameras: Camera[]; source: 'download'|'cache'|'bundled' }>`. It reads the cached file, then the bundled asset. A background refresh compares the manifest `sha256` and downloads when it differs, using `expo-file-system`.
 - `useCameraIndex(): { index: CameraIndex | null; status }`.
 - `<CameraLayer cameras visibleTypes onPress />`: a clustered GeoJSON ShapeSource whose symbol icons are tinted by type.
 - `<RouteLayer routes selectedId hits />`.
 
 **Home screen:**
+
 - full-bleed MapLibre map with the light or dark style;
 - floating search bar that navigates to `/search`;
 - buttons: recenter, layers (type toggles and theme) and **Drive**;
@@ -344,12 +367,14 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 **Files:** `apps/mobile/src/api/relay.ts`, `src/app/search.tsx`, `src/app/route.tsx`, `src/routing/usePlannedRoutes.ts`, `src/components/RouteCard.tsx`
 
 **Produces:**
+
 - `createRelayClient(baseUrl: string, token: string)`. It returns a `RouteProvider` plus `{ autocomplete(text, near?): Promise<Place[]>; search(text, near?): Promise<Place[]>; reverse(p): Promise<Place|null> }`.
   - It uses core's adapters and `roundForPrivacy`.
   - On network failure or 5xx it throws `RelayUnavailableError`.
 - `usePlannedRoutes(dest: Place, privacy: boolean)`. It calls `planRoutes` and returns `{ data?: PlannedRoutes; error?: 'unavailable'|'no_route'; loading }`.
 
 **Screens:**
+
 - Search: debounced 300 ms autocomplete starting at 3 characters, with recents and Home/Work rows.
 - Route preview:
   - a **Privacy route** toggle, defaulting to the setting;
@@ -364,6 +389,7 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 **Files:** `apps/mobile/src/app/navigate.tsx`, `src/nav/{locationTask,useNavigation,voice,ManeuverBanner,TripBar}.tsx`, `src/alerts/{useCameraAlerts,AlertCard,sounds}.tsx`, `assets/sounds/{chime,soft}.wav`
 
 **Produces:**
+
 - `startTripTracking(onFix: (f: Fix)=>void): Promise<() => void>`:
   - Prefer `watchPositionAsync` with `BestForNavigation`.
   - Keep updates in the background:
@@ -380,9 +406,10 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 
 ### Task 12: Foldables (iPhone Duo and Android foldables)
 
-**Files:** `modules/fold-posture/{expo-module.config.json,package.json,index.ts,src/FoldPostureModule.ts,android/.../FoldPostureModule.kt,ios/FoldPostureModule.swift}`, `apps/mobile/src/layout/{useLayoutMode,AdaptiveShell}.tsx`
+**Files:** `apps/mobile/modules/fold-posture/{expo-module.config.json,package.json,index.ts,src/FoldPostureModule.ts,android/.../FoldPostureModule.kt,ios/FoldPostureModule.swift}`, `apps/mobile/src/layout/{useLayoutMode,AdaptiveShell}.tsx`
 
 **Produces:**
+
 - `useFoldPosture(): { posture: 'flat'|'half_open'|'closed'|'unknown'; hinge?: { x; y; width; height; orientation: 'vertical'|'horizontal' } }`.
   - Android: Jetpack WindowManager `FoldingFeature`.
   - iOS: the iOS 27.1 hinge API inside `#if compiler(>=6.4)` plus an availability check, otherwise `unknown`. Don't hardcode device names.
@@ -401,27 +428,32 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 **Files:** `brand/{logo.svg,logo-mark.svg,wordmark.svg}`, `apps/mobile/assets/{icon.png,adaptive-icon.png,splash.png,favicon.png}`, `site/*`, `store/{app-store.md,google-play.md,review-notes.md,privacy-labels.md,data-safety.md,screenshots.md}`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `docs/{architecture,owner-setup,release,privacy-data-flows}.md`
 
 **Brand:**
+
 - The mark is a road curve forming an eye or lens: geometric, one teal accent on a dark background.
 - PNGs are rendered from the SVG with a script (`scripts/render-icons.mjs`, using sharp or resvg) at exact sizes: icon 1024², adaptive foreground 432² on a #0B0F14 background, splash 1284×2778.
 
 **Site:** fast, accessible, no trackers or external fonts. Pages:
+
 - landing ("Free forever, no catch") with a donate section placeholder;
 - privacy policy, based on General-Legal CC0 with exact data flows from `privacy-data-flows.md`;
 - terms;
 - support (placeholder email `support@sightroute.app` until the owner decides).
 
 **Store copy** (within character limits, privacy and awareness framing only):
+
 - App Store: name ≤ 30 chars, subtitle ≤ 30, keywords ≤ 100, promo text, description.
 - Play: short description ≤ 80, full description.
 - Review notes explaining that the cameras are public OSM data and that the app is for awareness and privacy.
 
 **Privacy answers:**
+
 - App Privacy: "Data Not Collected", with a justification for the transient relay processing.
 - Data Safety: location and search are processed ephemerally, not shared and not stored. Verify against the current definitions.
 
 **`screenshots.md`:** the sizes needed (iPhone 6.9" 1320×2868; Play phone 1080×1920+; feature graphic 1024×500) and the capture script for the owner's Mac simulator, an iPhone Duo simulator and an Android emulator.
 
 **README:**
+
 - logo and badges: CI, license, release, platforms, "No tracking";
 - features, privacy, how it works, architecture diagram, build-from-source, data attribution, donate placeholder and contributing.
 
