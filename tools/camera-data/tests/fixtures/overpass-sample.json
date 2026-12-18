@@ -1,0 +1,176 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.7 375dc00a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-18T06:59:21Z",
+    "timestamp_areas_base": "2026-12-18T05:47:02Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "node",
+      "id": 11735126001,
+      "lat": 33.7489954,
+      "lon": -84.3879824,
+      "tags": {
+        "brand": "Flock Safety",
+        "brand:wikidata": "Q108485435",
+        "camera:mount": "pole",
+        "camera:type": "fixed",
+        "direction": "NE",
+        "man_made": "surveillance",
+        "manufacturer": "Flock Safety",
+        "operator": "Atlanta Police Department",
+        "surveillance": "public",
+        "surveillance:type": "ALPR",
+        "surveillance:zone": "traffic"
+      }
+    },
+    {
+      "type": "node",
+      "id": 11735126002,
+      "lat": 39.7392358,
+      "lon": -104.990251,
+      "tags": {
+        "direction": "90;270",
+        "man_made": "surveillance",
+        "surveillance:type": "ALPR",
+        "operator": "Denver Police Department"
+      }
+    },
+    {
+      "type": "node",
+      "id": 11735126003,
+      "lat": 47.6062095,
+      "lon": -122.3320708,
+      "tags": {
+        "camera:direction": "180",
+        "direction": "forward",
+        "man_made": "surveillance",
+        "surveillance:type": "alpr"
+      }
+    },
+    {
+      "type": "node",
+      "id": 4200000001,
+      "lat": 40.7128,
+      "lon": -74.006,
+      "tags": { "highway": "speed_camera", "maxspeed": "25 mph", "direction": "N" }
+    },
+    {
+      "type": "node",
+      "id": 4200000002,
+      "lat": 41.8781136,
+      "lon": -87.6297982,
+      "tags": { "highway": "traffic_signals", "enforcement": "traffic_signals" }
+    },
+    {
+      "type": "node",
+      "id": 4200000003,
+      "lat": 38.9071923,
+      "lon": -77.0368707,
+      "tags": { "enforcement": "maxspeed", "maxspeed": "25 mph" }
+    },
+    {
+      "type": "relation",
+      "id": 9000001,
+      "members": [
+        { "type": "node", "ref": 4200000010, "role": "device" },
+        { "type": "node", "ref": 4200000011, "role": "from" },
+        { "type": "node", "ref": 4200000012, "role": "to" }
+      ],
+      "tags": { "type": "enforcement", "enforcement": "maxspeed", "maxspeed": "35 mph" }
+    },
+    {
+      "type": "relation",
+      "id": 9000002,
+      "members": [
+        { "type": "node", "ref": 4200000020, "role": "device" },
+        { "type": "way", "ref": 555000001, "role": "device" },
+        { "type": "node", "ref": 4200000021, "role": "from" }
+      ],
+      "tags": { "type": "enforcement", "enforcement": "traffic_signals" }
+    },
+    {
+      "type": "relation",
+      "id": 9000003,
+      "members": [{ "type": "node", "ref": 4200000030, "role": "device" }],
+      "tags": { "type": "enforcement", "enforcement": "traffic_signals" }
+    },
+    { "type": "node", "id": 4200000010, "lat": 34.0522342, "lon": -118.2436849 },
+    {
+      "type": "node",
+      "id": 4200000011,
+      "lat": 34.0512,
+      "lon": -118.2441,
+      "tags": { "highway": "stop" }
+    },
+    {
+      "type": "node",
+      "id": 4200000020,
+      "lat": 29.7604267,
+      "lon": -95.3698028,
+      "tags": { "highway": "traffic_signals", "camera:direction": "45-135" }
+    },
+    {
+      "type": "node",
+      "id": 4200000030,
+      "lat": 25.7616798,
+      "lon": -80.1917902,
+      "tags": { "highway": "speed_camera", "direction": "W" }
+    },
+    {
+      "type": "node",
+      "id": 4200000040,
+      "lat": 52.9,
+      "lon": 179.6,
+      "tags": { "highway": "speed_camera" }
+    },
+    {
+      "type": "node",
+      "id": 4200000041,
+      "lat": 51.88,
+      "lon": -180,
+      "tags": { "highway": "speed_camera", "direction": "360" }
+    },
+    {
+      "type": "node",
+      "id": 11735126001,
+      "lat": 33.7489954,
+      "lon": -84.3879824,
+      "tags": { "man_made": "surveillance", "surveillance:type": "ALPR" }
+    },
+    { "type": "node", "id": 4200000050, "tags": { "highway": "speed_camera" } },
+    {
+      "type": "node",
+      "id": 4200000051,
+      "lat": "40.1",
+      "lon": -75.2,
+      "tags": { "highway": "speed_camera" }
+    },
+    {
+      "type": "node",
+      "id": 4200000052,
+      "lat": 95.1,
+      "lon": -75.2,
+      "tags": { "highway": "speed_camera" }
+    },
+    {
+      "type": "node",
+      "id": 4200000053,
+      "lat": 40.1,
+      "lon": -200.5,
+      "tags": { "highway": "speed_camera" }
+    },
+    { "type": "node", "lat": 40.1, "lon": -75.2, "tags": { "highway": "speed_camera" } },
+    { "type": "node", "id": -5, "lat": 40.1, "lon": -75.2, "tags": { "highway": "speed_camera" } },
+    null,
+    "garbage",
+    {
+      "type": "way",
+      "id": 555000001,
+      "nodes": [1, 2, 3],
+      "tags": { "man_made": "surveillance", "surveillance:type": "ALPR" }
+    }
+  ]
+}

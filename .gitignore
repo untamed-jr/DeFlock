@@ -17,6 +17,10 @@ apps/mobile/android/
 *.keystore
 *.mobileprovision
 google-services*.json
+<<<<<<< HEAD
 
 # Claude Code local state and agent worktrees
 .claude/
+=======
+site/data/
+>>>>>>> worktree-agent-a50646d110f8620ce

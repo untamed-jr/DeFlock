@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-18T05:45:25.933Z",
+  "count": 150790,
+  "countsByType": {
+    "alpr": 148930,
+    "speed": 1420,
+    "red_light": 440
+  },
+  "sha256": "98173c550ee085cf0327b1b930a51f480f4ebb929e379f02b27aee7a2a66cf98",
+  "bytes": 7265428,
+  "license": "ODbL-1.0",
+  "attribution": "© OpenStreetMap contributors"
+}
