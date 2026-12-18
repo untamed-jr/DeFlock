@@ -4,6 +4,7 @@ import { CameraIndex, type Fix, type PlannedRoutes } from '@sightroute/core';
 import { TripTrackingError } from '../src/nav/locationTask';
 import {
   createNavigationSession,
+  type FixContext,
   type NavConfig,
   type NavDeps,
 } from '../src/nav/navigationSession';
@@ -431,6 +432,90 @@ describe('navigation session', () => {
     expect(snap.offRoute).toBe(false);
     expect(snap.rerouteDegraded).toBe(true);
     expect(snap.rerouteUnavailable).toBe(false);
+  });
+
+  describe('onFix (camera alerts) gets the trip state of the same fix', () => {
+    const contexts = (t: ReturnType<typeof setup>) =>
+      (t.config.onFix as jest.Mock).mock.calls.map((call) => call[1] as FixContext);
+
+    it('hands over the route with the very first fix', async () => {
+      const route = eastRoute();
+      const t = setup({ config: { route } });
+      t.session.start();
+      await flush();
+      const first = fixAt(0);
+      t.fix(first);
+      expect(t.config.onFix).toHaveBeenCalledTimes(1);
+      expect(t.config.onFix).toHaveBeenCalledWith(first, { route, offRoute: false });
+    });
+
+    it('reports off route on the fix that crosses the threshold, not a fix later', async () => {
+      const t = setup();
+      t.session.start();
+      await flush();
+      t.fix(fixAt(100));
+      t.fix(fixAt(110, 300));
+      t.fix(fixAt(120, 300));
+      t.fix(fixAt(130, 300));
+      expect(contexts(t).map((c) => c.offRoute)).toEqual([false, false, true, true]);
+      // Back on the route: the filter goes back on with that same fix.
+      t.fix(fixAt(140));
+      expect(contexts(t).at(-1)).toMatchObject({ offRoute: false });
+    });
+
+    it('alerts see the fix before the screen does, with the snapshot not yet updated', async () => {
+      const seen: Array<{ context: FixContext; snapshotOffRoute: boolean }> = [];
+      const t: ReturnType<typeof setup> = setup({
+        config: {
+          onFix: (_fix, context) =>
+            seen.push({ context, snapshotOffRoute: t.session.getSnapshot().offRoute }),
+        },
+      });
+      t.session.start();
+      await flush();
+      t.fix(fixAt(100));
+      t.fix(fixAt(110, 300));
+      t.fix(fixAt(120, 300));
+      expect(seen[2]).toMatchObject({ context: { offRoute: true }, snapshotOffRoute: false });
+      expect(t.session.getSnapshot().offRoute).toBe(true);
+    });
+
+    it('after a reroute, the next fix carries the new route and is on it', async () => {
+      const next = eastRoute('rerouted', 1500, 300 / 111_195);
+      const t = setup({ deps: { planRoutes: jest.fn(async () => planOf(next)) } });
+      t.session.start();
+      await flush();
+      t.fix(fixAt(100));
+      t.fix(fixAt(110, 300));
+      t.fix(fixAt(120, 300));
+      await flush();
+      t.fix(fixAt(130, 300));
+      expect(contexts(t).at(-1)).toEqual({ route: next, offRoute: false });
+    });
+
+    it('an unusable fix carries the last known state, and the arrival fix is delivered once', async () => {
+      const route = eastRoute();
+      const t = setup({ config: { route } });
+      t.session.start();
+      await flush();
+      t.fix(fixAt(100));
+      t.fix(fixAt(110, 300));
+      t.fix(fixAt(120, 300));
+      t.fix(fixAt(130, 300, { accuracy: 250 }));
+      expect(contexts(t).at(-1)).toEqual({ route, offRoute: true });
+      t.fix(fixAt(1975));
+      expect(t.session.getSnapshot().status).toBe('arrived');
+      expect(t.config.onFix).toHaveBeenCalledTimes(5);
+      expect(contexts(t).at(-1)).toEqual({ route, offRoute: false });
+    });
+
+    it('Drive mode has no route, so nothing to filter by', async () => {
+      const t = setup({ config: { mode: 'drive', route: undefined } });
+      t.session.start();
+      await flush();
+      t.fix(fixAt(100));
+      expect(contexts(t)).toEqual([{ route: undefined, offRoute: false }]);
+    });
   });
 
   it('Drive mode tracks position and speed without a route', async () => {

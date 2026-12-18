@@ -65,6 +65,18 @@ export interface NavSnapshot {
   offRoute: boolean;
 }
 
+/**
+ * The trip state that goes with a fix, worked out from that fix. Camera alerts get it together
+ * with the fix, so they never act on the state of an earlier one (the snapshot reaches React a
+ * render later).
+ */
+export interface FixContext {
+  /** The route being followed at this fix. Undefined in Drive mode. */
+  route?: Route;
+  /** True when this fix puts the driver off the route (the same test as `NavSnapshot.offRoute`). */
+  offRoute: boolean;
+}
+
 export interface NavDeps {
   startTracking(onFix: (fix: Fix) => void, options?: TripTrackingOptions): Promise<() => void>;
   planRoutes: typeof corePlanRoutes;
@@ -88,8 +100,11 @@ export interface NavConfig {
   getUnits(): Units;
   /** True silences voice guidance. */
   isMuted(): boolean;
-  /** Called with every fix, usable or not, before navigation handles it (camera alerts). */
-  onFix?(fix: Fix): void;
+  /**
+   * Called once with every fix, usable or not (camera alerts), along with the trip state for
+   * that fix. Called before the snapshot changes and before guidance, a reroute or arrival.
+   */
+  onFix?(fix: Fix, context: FixContext): void;
   onReroute?(planned: PlannedRoutes): void;
   onArrive?(): void;
 }
@@ -226,8 +241,9 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
 
   const handleFix = (fix: Fix): void => {
     if (stopped || snapshot.status !== 'active') return;
-    config.onFix?.(fix);
     if (!isUsableFix(fix)) {
+      // No position to judge by: the last known state stands.
+      config.onFix?.(fix, { route, offRoute: snapshot.offRoute });
       if (!snapshot.weakSignal) update({ weakSignal: true });
       return;
     }
@@ -241,6 +257,7 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
     }
 
     if (config.mode === 'drive' || !route) {
+      config.onFix?.(fix, { route: undefined, offRoute: false });
       update({ fix, heading, weakSignal: false });
       return;
     }
@@ -248,6 +265,10 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
     const progress = snapToRoute(route, fix, hint);
     hint = progress.shapeIndex;
     currentManeuver = progress.maneuverIndex;
+    // Decided before alerts see the fix: the fix that takes the driver off the route must
+    // already lift the on-route camera filter, or a camera just past a missed turn alerts late.
+    const isOff = offRoute(progress, fix.accuracy);
+    config.onFix?.(fix, { route, offRoute: isOff });
 
     const routeEnd = route.shape[route.shape.length - 1];
     const destination = config.destination ?? routeEnd;
@@ -260,7 +281,6 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
       return;
     }
 
-    const isOff = offRoute(progress, fix.accuracy);
     update({
       fix,
       heading,

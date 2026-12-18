@@ -1,4 +1,5 @@
 import {
+  HIGH_SPEED_ALERT_METERS,
   createAlertEngine,
   haversineMeters,
   type AlertEngine,
@@ -55,22 +56,27 @@ const defaultDeps: CameraAlertDeps = {
 export interface UseCameraAlertsOptions {
   /** In-trip mute: silences the chime and the voice. The card and vibration stay. */
   muted?: boolean;
-  /**
-   * When set, only these cameras can start an alert (route mode: the cameras on the active
-   * route). The engine knows nothing about roads, so without this a camera on a parallel street
-   * or an overpass can alert. Leave undefined or null in Drive mode and while off the route.
-   *
-   * The engine never sees a camera outside the set, so nothing is used up: when the set changes
-   * or is lifted, such a camera alerts on the next fix if it is ahead and in range. Changing the
-   * set keeps the engine and its state, so cameras already announced are not announced again.
-   */
-  onlyCameraIds?: ReadonlySet<string> | null;
   deps?: Partial<CameraAlertDeps>;
 }
 
 export interface CameraAlerts {
-  /** Feed every location fix here. */
-  handleFix(fix: Fix): void;
+  /**
+   * Feed every location fix here.
+   *
+   * `onlyCameraIds`, when set, limits which cameras can start an alert on this fix (route mode:
+   * the cameras on the active route). The engine knows nothing about roads, so without it a
+   * camera on a parallel street or an overpass can alert. Pass null or nothing in Drive mode and
+   * while off the route.
+   *
+   * It comes with the fix, not through props or state, so it is never a render behind: the fix
+   * that takes the driver off the route already has the filter lifted, and the first fix of a
+   * trip is already filtered.
+   *
+   * The engine never sees a camera outside the set, so nothing is used up: when the set changes
+   * or is lifted, such a camera alerts on that fix if it is ahead and in range. Cameras already
+   * announced are not announced again.
+   */
+  handleFix(fix: Fix, onlyCameraIds?: ReadonlySet<string> | null): void;
   /** The nearest camera being alerted that the driver hasn't dismissed. */
   alert: ActiveAlert | null;
   /** Hides the card for the current camera. */
@@ -87,7 +93,6 @@ const AFTER_CHIME_MS = 150;
  */
 const FORGET_MARGIN_METERS = 100;
 const MOVING_AWAY_METERS = 150;
-const HIGH_SPEED_ALERT_METERS = 800;
 
 interface Tracked {
   camera: Camera;
@@ -126,30 +131,29 @@ export function useCameraAlerts(
   const createEngine = deps.createEngine;
 
   // The fix handler and the engine read the latest values without being recreated.
-  const onlyCameraIds = options.onlyCameraIds ?? null;
-  const live = useRef({ settings, muted, deps, onlyCameraIds });
+  const live = useRef({ settings, muted, deps });
   useEffect(() => {
-    live.current = { settings, muted, deps, onlyCameraIds };
+    live.current = { settings, muted, deps };
   });
+  /** The candidate set of the fix being handled. Written by `handleFix`, read by the engine. */
+  const onlyForFix = useRef<ReadonlySet<string> | null>(null);
 
-  const typesKey = settings.alertTypes.join(',');
+  // One engine per camera index. The alert types, the distance and the candidate set are read on
+  // every fix instead of being built in: a new engine would forget what it has announced, and a
+  // settings change in the middle of a trip would announce the camera on the card again.
   const engine = useMemo(
     () =>
       index
         ? createEngine(index, {
-            types: [...settings.alertTypes],
-            distanceMeters: settings.alertDistanceMeters,
-            // Read on every fix. The set is not a dependency of the engine: a new engine would
-            // forget what it has already announced.
+            types: () => live.current.settings.alertTypes,
+            distanceMeters: () => live.current.settings.alertDistanceMeters,
             isCandidate: (camera) => {
-              const only = live.current.onlyCameraIds;
+              const only = onlyForFix.current;
               return !only || only.has(camera.id);
             },
           })
         : null,
-    // `typesKey` stands for the array's contents.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [index, createEngine, typesKey, settings.alertDistanceMeters],
+    [index, createEngine],
   );
 
   const tracked = useRef(new Map<string, Tracked>());
@@ -166,7 +170,7 @@ export function useCameraAlerts(
     });
   }, []);
 
-  // A new engine (new data or settings) starts with nothing tracked.
+  // A new engine (new camera data) starts with nothing tracked.
   useEffect(() => {
     tracked.current = new Map();
     publish();
@@ -178,10 +182,11 @@ export function useCameraAlerts(
   }, [muted, deps]);
 
   const handleFix = useCallback(
-    (fix: Fix) => {
+    (fix: Fix, onlyCameraIds?: ReadonlySet<string> | null) => {
       if (!engine || !isUsableFix(fix)) return;
       const { settings: s, muted: isMuted, deps: d } = live.current;
       const map = tracked.current;
+      onlyForFix.current = onlyCameraIds ?? null;
       const events = engine.update(fix);
 
       // Live distances for the card, and the failsafe dismissal.

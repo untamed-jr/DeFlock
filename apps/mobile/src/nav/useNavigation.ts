@@ -8,6 +8,7 @@ import { selectedRoute, useTrip } from '../state/trip';
 import { startTripTracking } from './locationTask';
 import {
   createNavigationSession,
+  type FixContext,
   type NavDeps,
   type NavigationSession,
   type NavSnapshot,
@@ -21,8 +22,8 @@ export interface UseNavigationOptions {
   index: CameraIndex | null;
   /** In-trip mute: silences voice guidance. */
   muted?: boolean;
-  /** Called with every fix (feed camera alerts from here). */
-  onFix?: (fix: Fix) => void;
+  /** Called with every fix and the trip state for that fix (feed camera alerts from here). */
+  onFix?: (fix: Fix, context: FixContext) => void;
   deps?: Partial<NavDeps>;
 }
 
@@ -96,7 +97,7 @@ export function useNavigation(options: UseNavigationOptions): Navigation {
         getAvoidTypes: () => avoidTypes,
         getUnits: () => useSettings.getState().units,
         isMuted: () => live.current.muted,
-        onFix: (fix) => live.current.onFix?.(fix),
+        onFix: (fix, context) => live.current.onFix?.(fix, context),
         // Keep the trip store in step, so the rest of the app sees the route being driven.
         onReroute: (planned) => useTrip.getState().setPlanned(planned, trip.privacy),
         onArrive: () => {
