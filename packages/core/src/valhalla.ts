@@ -34,16 +34,37 @@ function trim6(p: LatLng): LatLng {
 }
 
 /**
+ * How far, in degrees, a road's direction may differ from `originHeading` and still be taken as
+ * the one the driver is on. Valhalla's own default; GPS course is noisy, so not tighter.
+ */
+export const ORIGIN_HEADING_TOLERANCE = 60;
+
+/** A heading Valhalla accepts: a whole number of degrees in [0, 360), or null when unknown. */
+function validHeading(heading: number | undefined): number | null {
+  if (heading === undefined || !Number.isFinite(heading) || heading < 0 || heading >= 360) {
+    return null;
+  }
+  return Math.round(heading) % 360;
+}
+
+/**
  * Builds a Valhalla `/route` request body. Units and language are sent top-level (current Valhalla
  * and Stadia) and in `directions_options` (older deployments). `alternates` is omitted on multipoint routes, which
- * Valhalla doesn't support.
+ * Valhalla doesn't support. A valid `originHeading` goes on the origin as `heading` with
+ * {@link ORIGIN_HEADING_TOLERANCE}.
  */
 export function buildValhallaRequest(req: RouteRequest): Record<string, unknown> {
   const units = req.units === 'metric' ? 'kilometers' : 'miles';
   const via = req.via ?? [];
+  const heading = validHeading(req.originHeading);
+  const origin: Record<string, unknown> = { ...trim6(req.origin), type: 'break' };
+  if (heading !== null) {
+    origin.heading = heading;
+    origin.heading_tolerance = ORIGIN_HEADING_TOLERANCE;
+  }
   const body: Record<string, unknown> = {
     locations: [
-      { ...trim6(req.origin), type: 'break' },
+      origin,
       ...via.map((p) => ({ ...trim6(p), type: 'via' })),
       { ...trim6(req.destination), type: 'break' },
     ],

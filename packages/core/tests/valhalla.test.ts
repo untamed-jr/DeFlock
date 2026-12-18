@@ -4,6 +4,7 @@ import { cumulativeDistances } from '../src/geo';
 import { encodePolyline } from '../src/polyline';
 import {
   ValhallaError,
+  ORIGIN_HEADING_TOLERANCE,
   buildValhallaRequest,
   isValhallaNoRouteCode,
   mapValhallaManeuverType,
@@ -44,6 +45,35 @@ describe('buildValhallaRequest', () => {
     expect(buildValhallaRequest({ origin: o, destination: o })).toMatchObject({
       directions_options: { units: 'miles' },
     });
+  });
+
+  it('sends the direction of travel on the origin only, so a reroute starts the way the car faces', () => {
+    const body = buildValhallaRequest({
+      origin: { lat: 1, lon: 1 },
+      via: [{ lat: 2, lon: 2 }],
+      destination: { lat: 3, lon: 3 },
+      originHeading: 271.6,
+    });
+    expect(body.locations).toEqual([
+      { lat: 1, lon: 1, type: 'break', heading: 272, heading_tolerance: ORIGIN_HEADING_TOLERANCE },
+      { lat: 2, lon: 2, type: 'via' },
+      { lat: 3, lon: 3, type: 'break' },
+    ]);
+    expect(ORIGIN_HEADING_TOLERANCE).toBeGreaterThanOrEqual(45);
+    expect(ORIGIN_HEADING_TOLERANCE).toBeLessThanOrEqual(90);
+  });
+
+  it('wraps 360 to 0 and leaves out an unknown heading', () => {
+    const o = { lat: 1, lon: 2 };
+    const origin = (originHeading?: number) =>
+      (
+        buildValhallaRequest({ origin: o, destination: o, originHeading }).locations as unknown[]
+      )[0];
+    expect(origin(359.7)).toMatchObject({ heading: 0 });
+    expect(origin(0)).toMatchObject({ heading: 0 });
+    for (const unknown of [undefined, -1, Number.NaN, Number.POSITIVE_INFINITY, 400]) {
+      expect(origin(unknown)).toEqual({ lat: 1, lon: 2, type: 'break' });
+    }
   });
 
   it('omits empty exclusions and zero alternates', () => {

@@ -183,11 +183,21 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
     rerouteAbort = abort;
     update({ rerouting: true });
 
+    // The direction the car is going, so the new route doesn't start with a U-turn. Only a
+    // reported course at driving speed: stopped or crawling, the course is noise.
+    const moving =
+      from.speed !== undefined && Number.isFinite(from.speed) && from.speed >= MIN_COURSE_SPEED_MPS;
+    const course =
+      moving && from.heading !== undefined && Number.isFinite(from.heading) && from.heading >= 0
+        ? { originHeading: from.heading % 360 }
+        : {};
+
     (async () => {
       const planned = await deps.planRoutes(
         deps.getRelayClient(),
         {
           origin: { lat: from.lat, lon: from.lon },
+          ...course,
           destination: { lat: destination.lat, lon: destination.lon },
           units: config.getUnits(),
         },

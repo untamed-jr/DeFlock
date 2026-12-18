@@ -143,6 +143,8 @@ describe('navigation session', () => {
       t.relay,
       {
         origin: { lat: off.lat, lon: off.lon },
+        // Moving east: the new route starts that way, not with a U-turn.
+        originHeading: 90,
         destination: { lat: 0.003, lon: 0.02 },
         units: 'imperial',
       },
@@ -154,6 +156,23 @@ describe('navigation session', () => {
     expect(snap.rerouting).toBe(false);
     expect(snap.rerouteUnavailable).toBe(false);
     expect(t.config.onReroute).toHaveBeenCalledWith(planOf(next));
+  });
+
+  it.each([
+    ['crawling', { speed: 0.5 }],
+    ['speed unknown', { speed: undefined }],
+    ['heading unknown', { heading: -1 }],
+    ['heading not a number', { heading: Number.NaN }],
+  ] as const)('reroutes with no origin heading when %s', async (_case, extra) => {
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(async () => planOf(eastRoute('next')));
+    const t = setup({ deps: { planRoutes } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100, 300, extra));
+    t.fix(fixAt(110, 300, extra));
+    await flush();
+    expect(planRoutes).toHaveBeenCalledTimes(1);
+    expect(planRoutes.mock.calls[0]?.[1]).not.toHaveProperty('originHeading');
   });
 
   it('reroutes at most once per 10 s while the driver stays off the route', async () => {
