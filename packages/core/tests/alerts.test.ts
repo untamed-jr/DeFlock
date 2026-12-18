@@ -55,11 +55,13 @@ describe('createAlertEngine', () => {
     // Two cameras at one intersection: one watches our road, one watches the cross street.
     const index = new CameraIndex([
       cam('ours', 600, { directions: [180] }),
+      cam('ours2', 605, { directions: [0] }, -8),
       cam('cross', 600, { directions: [90] }, -10),
     ]);
     const engine = createAlertEngine(index, { types: ['alpr'] });
     const events = drive(engine, 0, 700, 5);
     expect(kinds(events, 'ours')).toEqual(['approach', 'reminder', 'passed']);
+    expect(kinds(events, 'ours2')).toEqual(['approach', 'reminder', 'passed']);
     expect(kinds(events, 'cross')).toEqual([]);
   });
 
@@ -174,12 +176,32 @@ describe('createAlertEngine', () => {
     expect(kinds(engine.update(fix(10)))).toEqual(['approach']);
   });
 
-  it('does not re-alert when the heading wobbles past 90° far from the camera', () => {
+  it('needs 2 consecutive behind fixes to report passed, so one bad heading keeps the reminder', () => {
     const engine = createAlertEngine(new CameraIndex([cam('c', 450, {}, 0)]), { types: ['alpr'] });
     expect(kinds(engine.update(fix(0)))).toEqual(['approach']);
-    expect(kinds(engine.update(fix(5, { heading: 100 })))).toEqual(['passed']);
+    expect(engine.update(fix(5, { heading: 100 }))).toEqual([]);
     expect(engine.update(fix(10, { heading: 0 }))).toEqual([]);
-    expect(engine.update(fix(30, { heading: 0 }))).toEqual([]);
+    expect(kinds(drive(engine, 30, 500))).toEqual(['reminder', 'passed']);
+  });
+
+  it('holds the heading through a GPS jump while stopped', () => {
+    const index = new CameraIndex([cam('behind', 300, {}, 0), cam('ahead', 900, {}, 0)]);
+    const engine = createAlertEngine(index, { types: ['alpr'] });
+    const before = drive(engine, 0, 420);
+    expect(kinds(before, 'behind')).toEqual(['approach', 'reminder', 'passed']);
+    expect(kinds(before, 'ahead')).toEqual(['approach']);
+    // Stopped at a light: one fix jumps 15 m back (speed reported 0), then one with unknown speed
+    // and a 30 m accuracy radius. Neither may flip the heading.
+    expect(engine.update(fix(420, { speed: 0, heading: undefined, accuracy: 20 }))).toEqual([]);
+    expect(engine.update(fix(405, { speed: 0, heading: undefined, accuracy: 20 }))).toEqual([]);
+    expect(engine.update(fix(395, { speed: undefined, heading: undefined, accuracy: 30 }))).toEqual(
+      [],
+    );
+    // iOS reports -1 for both when it has no valid course or speed.
+    expect(engine.update(fix(405, { speed: -1, heading: -1, accuracy: 20 }))).toEqual([]);
+    const after = drive(engine, 440, 1000);
+    expect(kinds(after, 'ahead')).toEqual(['reminder', 'passed']);
+    expect(kinds(after, 'behind')).toEqual([]);
   });
 
   it('skips fixes with invalid coordinates', () => {

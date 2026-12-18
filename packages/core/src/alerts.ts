@@ -44,9 +44,14 @@ const MAX_ACCURACY_METERS = 100;
 const AHEAD_TOLERANCE_DEG = 60;
 /** A tracked camera is "behind" (passed) when its bearing is more than this off the heading. */
 const BEHIND_DEG = 90;
-/** Below this speed the platform's heading is unreliable and is ignored. */
+/** Consecutive accepted fixes with the camera behind before it counts as passed. */
+const BEHIND_FIXES = 2;
+/** Below this reported speed (m/s) the heading is held: no reported or derived heading is used. */
 const MIN_HEADING_SPEED = 1;
-/** Minimum movement before a heading is derived from consecutive fixes (filters GPS jitter). */
+/**
+ * Minimum movement before a heading is derived from fixes (filters GPS jitter). The fix's own
+ * accuracy radius is used when larger.
+ */
 const MIN_HEADING_DISPLACEMENT_METERS = 10;
 const HIGH_SPEED_MPS = 20;
 const HIGH_SPEED_DISTANCE_METERS = 800;
@@ -58,10 +63,11 @@ type Stage = 'approached' | 'reminded' | 'passed';
  *
  * - Fixes with accuracy over 100 m (or unknown) are ignored and change no state.
  * - Heading comes from the fix when moving; otherwise from the bearing between fixes at least
- *   10 m apart. With no heading yet, no new alerts are raised.
+ *   max(10 m, accuracy) apart. Below 1 m/s the last heading is held. With no heading yet, no new
+ *   alerts are raised.
  * - Only cameras ahead (within 60° of the heading) whose facing suits the travel direction alert.
  * - Each camera alerts once per pass: `approach`, then `reminder` at `reminderMeters`, then
- *   `passed` once it is behind (also when the driver turns away from it, so the UI can dismiss
+ *   `passed` once it has been behind for 2 accepted fixes (also when the driver turns away from it, so the UI can dismiss
  *   the alert). It re-arms after the driver is `rearmMeters` past it.
  */
 export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions): AlertEngine {
@@ -72,14 +78,20 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
   /** Tracked cameras farther than this are forgotten (the driver turned away without passing). */
   const forgetMeters = Math.max(baseDistance, HIGH_SPEED_DISTANCE_METERS) + rearmMeters;
 
-  const state = new Map<string, { camera: Camera; stage: Stage; closest: number }>();
+  const state = new Map<
+    string,
+    { camera: Camera; stage: Stage; closest: number; behindFixes: number }
+  >();
   let heading: number | null = null;
   let anchor: { lat: number; lon: number } | null = null;
 
   const updateHeading = (fix: Fix): void => {
+    const speed =
+      fix.speed !== undefined && Number.isFinite(fix.speed) && fix.speed >= 0 ? fix.speed : null;
+    // Stopped or crawling: neither the reported heading nor GPS jitter says where we're going.
+    if (speed !== null && speed < MIN_HEADING_SPEED) return;
     const reported = fix.heading;
-    const moving = fix.speed === undefined || !(fix.speed < MIN_HEADING_SPEED);
-    if (moving && reported !== undefined && Number.isFinite(reported) && reported >= 0) {
+    if (reported !== undefined && Number.isFinite(reported) && reported >= 0) {
       heading = reported % 360;
       anchor = { lat: fix.lat, lon: fix.lon };
       return;
@@ -88,7 +100,8 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
       anchor = { lat: fix.lat, lon: fix.lon };
       return;
     }
-    if (haversineMeters(anchor, fix) >= MIN_HEADING_DISPLACEMENT_METERS) {
+    const minMove = Math.max(MIN_HEADING_DISPLACEMENT_METERS, fix.accuracy);
+    if (haversineMeters(anchor, fix) >= minMove) {
       heading = bearingDegrees(anchor, fix);
       anchor = { lat: fix.lat, lon: fix.lon };
     }
@@ -126,9 +139,12 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
         }
         if (heading === null) continue;
         const off = offAhead(entry.camera);
-        if (off > BEHIND_DEG) {
+        entry.behindFixes = off > BEHIND_DEG ? entry.behindFixes + 1 : 0;
+        if (entry.behindFixes >= BEHIND_FIXES) {
           entry.stage = 'passed';
           events.push({ kind: 'passed', camera: entry.camera, distanceMeters: d });
+        } else if (entry.behindFixes > 0) {
+          continue;
         } else if (entry.stage === 'approached' && d <= reminderMeters) {
           entry.stage = 'reminded';
           events.push({ kind: 'reminder', camera: entry.camera, distanceMeters: d });
@@ -150,6 +166,7 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
             camera: cam,
             stage: d <= reminderMeters ? 'reminded' : 'approached',
             closest: d,
+            behindFixes: 0,
           });
           events.push({ kind: 'approach', camera: cam, distanceMeters: d });
         }
