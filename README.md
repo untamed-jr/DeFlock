@@ -26,6 +26,29 @@ analytics, and nothing about your trips is stored on a server.
 > Background tracking during a trip is implemented but has not been run on a phone yet
 > ([details](docs/background-location.md)).
 
+## Why it matters
+
+Automated license plate readers (ALPRs) record the plate, place and time of every car that passes,
+not only cars police are looking for. Three reasons people want to know where they are:
+
+- **Privacy.** Scans add up to a searchable record of
+  [where drivers go](https://www.eff.org/deeplinks/2026/08/effs-policy-position-alpr-surveillance-eliminate-it-and-reduce-its-harms).
+  California's state auditor found agencies keeping images
+  [from one year to at least five](https://information.auditor.ca.gov/reports/2019-118/summary.html).
+- **Risk of misuse.** A misread plate led to a
+  [gunpoint stop in San Francisco](https://wlo.willamette.edu/9thcir/2014/05/green-v.-city--cnty.-of-san-francisco.html),
+  and a Kansas police lieutenant
+  [pleaded guilty](https://www.yahoo.com/news/former-kechi-pd-supervisor-abused-181802314.html)
+  after using the system to track his estranged wife.
+- **Limited evidence.** Readers help recover stolen vehicles, but a
+  [2021 study](https://nij.ojp.gov/library/publications/do-license-plate-readers-enhance-initial-and-residual-deterrent-effects-police)
+  found little clear evidence that they prevent crime in general patrol.
+
+The data often leaves the town that installed the cameras: California's auditor found
+[sharing with hundreds of other entities](https://information.auditor.ca.gov/reports/2019-118/summary.html),
+and [404 Media reported](https://www.404media.co/ice-taps-into-nationwide-ai-enabled-camera-network-data-shows)
+searches in a national network for immigration-related reasons in 2025.
+
 ## Features
 
 - **Camera map.** ALPR, speed and red-light cameras from OpenStreetMap on a fast vector map, light
