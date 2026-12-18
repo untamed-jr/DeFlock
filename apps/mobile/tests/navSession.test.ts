@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { CameraIndex, type Fix, type PlannedRoutes } from '@sightroute/core';
+import { CameraIndex, NoRouteError, type Fix, type PlannedRoutes } from '@sightroute/core';
 
 import { TripTrackingError } from '../src/nav/locationTask';
 import {
@@ -120,6 +120,26 @@ describe('navigation session', () => {
     t.fix(fixAt(500));
     await flush();
     expect(t.deps.planRoutes).not.toHaveBeenCalled();
+  });
+
+  it('retries a reroute without the heading when no route starts that way', async () => {
+    const next = eastRoute('rerouted', 1500, 0.003);
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(async (_relay, req) => {
+      if (req.originHeading !== undefined) throw new NoRouteError('no route with that heading');
+      return planOf(next);
+    });
+    const t = setup({ deps: { planRoutes } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100));
+    t.fix(fixAt(200, 300));
+    t.fix(fixAt(300, 300));
+    await flush();
+    expect(planRoutes).toHaveBeenCalledTimes(2);
+    expect(planRoutes.mock.calls[0]?.[1].originHeading).toBe(90);
+    expect(planRoutes.mock.calls[1]?.[1].originHeading).toBeUndefined();
+    expect(t.session.getSnapshot().route?.id).toBe('rerouted');
+    expect(t.session.getSnapshot().rerouteUnavailable).toBe(false);
   });
 
   it('reroutes after 2 off-route fixes, with the trip’s privacy choice', async () => {

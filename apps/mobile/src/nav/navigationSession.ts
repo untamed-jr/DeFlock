@@ -1,6 +1,7 @@
 import {
   CameraIndex,
   createOffRouteDetector,
+  NoRouteError,
   haversineMeters,
   planRoutes as corePlanRoutes,
   snapToRoute,
@@ -192,18 +193,35 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
         ? { originHeading: from.heading % 360 }
         : {};
 
-    (async () => {
-      const planned = await deps.planRoutes(
+    const plan = (withCourse: boolean) =>
+      deps.planRoutes(
         deps.getRelayClient(),
         {
           origin: { lat: from.lat, lon: from.lon },
-          ...course,
+          ...(withCourse ? course : {}),
           destination: { lat: destination.lat, lon: destination.lon },
           units: config.getUnits(),
         },
         index,
         { privacy: config.privacy, avoidTypes: config.getAvoidTypes(), signal: abort.signal },
       );
+
+    (async () => {
+      let planned: PlannedRoutes;
+      try {
+        planned = await plan(true);
+      } catch (err) {
+        // If no road leaves in the reported direction (a bad course, a dead end), a route in
+        // any direction is better than none.
+        if (
+          !(err instanceof NoRouteError) ||
+          !('originHeading' in course) ||
+          abort.signal.aborted
+        ) {
+          throw err;
+        }
+        planned = await plan(false);
+      }
       const next = planned.routes.find((r) => r.id === planned.recommendedId) ?? planned.routes[0];
       if (!next || next.shape.length === 0) throw new Error('No route in plan');
       return { planned, next };
