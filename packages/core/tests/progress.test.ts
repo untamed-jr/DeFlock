@@ -127,7 +127,8 @@ describe('snapToRoute continuity', () => {
   it('does not jump ahead to the return carriageway when a fix drifts toward it', () => {
     const r = mk(divided);
     let hint = 0; // a new route starts at its first segment
-    for (let n = 0; n <= 1200; n += 20) {
+    // All the way to the U-turn: the return side is inside the search window for the last 150 m.
+    for (let n = 0; n <= 1490; n += 10) {
       // Every third fix drifts 6 m west: nearer the return carriageway than the one we're on.
       const p = snapToRoute(r, pt(n, n % 60 === 0 ? -6 : 0), hint);
       hint = p.shapeIndex;
@@ -179,6 +180,24 @@ describe('snapToRoute continuity', () => {
       prev = p.distanceAlongMeters;
     }
     expect(prev).toBeCloseTo(450 + 150 + 150 + 350, -1);
+  });
+
+  it('moves to the return pass shortly after turning around on an undivided road', () => {
+    // Out and back along the very same line, 100 m segments, turning around at 2000 m.
+    const r = mk([...shape, ...shape.slice(0, -1).reverse()]);
+    let hint = 0;
+    for (let n = 0; n <= 1990; n += 15) hint = snapToRoute(r, at(n, 2), hint).shapeIndex;
+    let prev = 0;
+    for (let n = 1980; n >= 1000; n -= 15) {
+      const p = snapToRoute(r, at(n, n % 2 === 0 ? 2 : -2), hint);
+      hint = p.shapeIndex;
+      // Which pass is ambiguous right at the turn; it has to settle within 150 m and stay put.
+      if (n <= 1850) {
+        expect(p.distanceAlongMeters).toBeCloseTo(2000 + (2000 - n), 0);
+        expect(p.distanceAlongMeters).toBeGreaterThan(prev);
+      }
+      prev = p.distanceAlongMeters;
+    }
   });
 
   it('still catches up after a gap in fixes (tunnel)', () => {

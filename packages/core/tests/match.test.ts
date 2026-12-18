@@ -99,13 +99,13 @@ describe('camerasOnRoute', () => {
       x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
       return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
     };
-    // ~500 km of winding road: mostly 30 m steps with a 1.5 km straight every 40th segment.
+    // ~500 km of winding road (~13,500 points): 30 m steps with a 1.5 km straight every 200th.
     const long: LatLng[] = [];
     let p: LatLng = { lat: 31, lon: -100 };
     let meters = 0;
     for (let i = 0; meters < 500_000; i++) {
       long.push(p);
-      const step = i % 40 === 0 ? 1500 : 30;
+      const step = i % 200 === 0 ? 1500 : 30;
       p = destinationPoint(p, 45 + 40 * Math.sin(i / 60), step);
       meters += step;
     }
@@ -119,9 +119,9 @@ describe('camerasOnRoute', () => {
       lon: minLon + rnd() * (maxLon - minLon),
       type: 'alpr',
     }));
-    // Planted cameras 10 m to the side of every 200th segment's midpoint.
+    // Planted cameras 10 m to the side of every 250th segment's midpoint.
     const planted: string[] = [];
-    for (let i = 100; i < long.length - 1; i += 200) {
+    for (let i = 100; i < long.length - 1; i += 250) {
       const a = long[i]!;
       const b = long[i + 1]!;
       const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };

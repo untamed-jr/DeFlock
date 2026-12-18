@@ -348,4 +348,36 @@ describe('planRoutes', () => {
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(provider.calls).toHaveLength(0);
   });
+
+  it('flags the plan as degraded when an avoidance round fails', async () => {
+    const index = new CameraIndex([camOn('c1', 0, 1000)]);
+    const provider = fakeProvider((_r, call) => {
+      if (call > 0) throw new Error('relay down');
+      return [lane('fast', 0, 600)];
+    });
+    const plan = await planRoutes(provider, req, index, { privacy: true, avoidTypes: ['alpr'] });
+    expect(plan.degraded).toBe(true);
+    expect(plan.unavoidableCount).toBe(1);
+    expect(provider.calls).toHaveLength(2);
+  });
+
+  it('does not flag a plan as degraded when every round answered', async () => {
+    const index = new CameraIndex([camOn('c1', 0, 1000)]);
+    // Unavoidable for real: every round returns the same route.
+    const stuck = await planRoutes(
+      fakeProvider(() => [lane('fast', 0, 600)]),
+      req,
+      index,
+      { privacy: true, avoidTypes: ['alpr'] },
+    );
+    expect(stuck.unavoidableCount).toBe(1);
+    expect(stuck.degraded).toBeUndefined();
+    const fastest = await planRoutes(
+      fakeProvider(() => [lane('fast', 0, 600)]),
+      req,
+      index,
+      { privacy: false, avoidTypes: ['alpr'] },
+    );
+    expect(fastest.degraded).toBeUndefined();
+  });
 });

@@ -67,12 +67,35 @@ function bestInRange(shape: LatLng[], p: LatLng, from: number, to: number): Matc
 }
 
 /**
+ * Like `bestInRange`, but prefers continuity: walking forward from `from`, returns the first
+ * segment that is a local minimum of the offset (the next segment is no nearer) and within
+ * `HINT_JUMP_MARGIN_METERS` of the range's best. Where the route doubles back inside the range,
+ * this keeps the earlier pass rather than whichever side GPS noise favors.
+ */
+function firstNearMinimum(shape: LatLng[], p: LatLng, from: number, to: number): Match | null {
+  const matches: Match[] = [];
+  let bestD = Infinity;
+  for (let i = from; i <= to; i++) {
+    const r = projectToSegment(p, shape[i]!, shape[i + 1]!);
+    matches.push({ i, t: r.t, point: r.point, d: r.distanceMeters });
+    if (r.distanceMeters < bestD) bestD = r.distanceMeters;
+  }
+  for (let k = 0; k < matches.length; k++) {
+    const m = matches[k]!;
+    const next = matches[k + 1];
+    if (m.d <= bestD + HINT_JUMP_MARGIN_METERS && (!next || !(next.d < m.d))) return m;
+  }
+  return matches[0] ?? null;
+}
+
+/**
  * Snaps a position onto the route and works out progress along it.
  *
  * Pass the previous `shapeIndex` as `hintIndex` on each fix: the search then runs from a little
  * behind the hint to 2 km ahead, which keeps the per-fix cost small. Within that window the match
- * stays on the hinted segment or the 150 m after it unless another segment is at least 25 m nearer,
- * which keeps out-and-back or looping routes on the right pass. If the hinted match is more than
+ * moves forward from the hinted segment through the 150 m after it, and only goes elsewhere when
+ * another segment is at least 25 m nearer, which keeps out-and-back or looping routes on the right
+ * pass. If the hinted match is more than
  * 100 m off the line, the whole route is searched.
  *
  * Without a hint the nearest segment of the whole route wins, which is ambiguous where the route
@@ -99,8 +122,7 @@ export function snapToRoute(route: Route, p: LatLng, hintIndex?: number): RouteP
       while (to < lastSeg && cum[to]! - cum[hint]! < HINT_AHEAD_METERS) to++;
       let near = hint;
       while (near < to && cum[near + 1]! - cum[hint + 1]! < HINT_CONTINUE_METERS) near++;
-      const expected = bestInRange(shape, p, hint, near);
-      found = expected;
+      found = firstNearMinimum(shape, p, hint, near);
       for (const other of [
         bestInRange(shape, p, from, hint - 1),
         bestInRange(shape, p, near + 1, to),
