@@ -1,0 +1,47 @@
+# Opens and updates the release PR from Conventional Commits on main, and tags the
+# release plus publishes the GitHub Release when that PR is merged.
+# Versioning rules live in release-please-config.json and docs/release.md.
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Release PR and tags
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          # PRs opened with the default GITHUB_TOKEN do not trigger other workflows, so CI
+          # would not run on the release PR. If the owner adds a fine-grained token as the
+          # RELEASE_PLEASE_TOKEN secret (docs/owner-setup.md), it is used instead.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - name: Summary
+        if: ${{ steps.release.outputs.release_created == 'true' }}
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          RELEASE_URL: ${{ steps.release.outputs.html_url }}
+        run: |
+          {
+            echo "### Released $TAG_NAME"
+            echo ""
+            echo "$RELEASE_URL"
+            echo ""
+            echo "Next: run the **EAS build** workflow with profile \`production\` (docs/release.md)."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Support | Sightroute</title>
+    <meta
+      name="description"
+      content="Sightroute help: how alerts work, why camera counts differ, how to add a missing camera to OpenStreetMap, battery tips, foldables and contact."
+    />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0f14" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="assets/favicon.png" type="image/png" sizes="48x48" />
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="./" aria-label="Sightroute home">
+          <picture>
+            <source srcset="assets/logo-horizontal.svg" media="(prefers-color-scheme: dark)" />
+            <img
+              src="assets/logo-horizontal-on-light.svg"
+              alt="Sightroute"
+              width="152"
+              height="30"
+            />
+          </picture>
+        </a>
+        <nav class="site-nav" aria-label="Main">
+          <ul>
+            <li><a href="privacy.html">Privacy</a></li>
+            <li><a href="support.html" aria-current="page">Support</a></li>
+            <li><a href="./#donate">Donate</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="page">
+      <div class="wrap prose">
+        <h1>Support</h1>
+        <p class="lede">
+          Answers to common questions. Can&rsquo;t find yours? <a href="#contact">Get in touch</a>.
+        </p>
+
+        <nav class="summary" aria-label="Questions on this page">
+          <ul>
+            <li><a href="#alerts">How do camera alerts work?</a></li>
+            <li><a href="#privacy-route">How does a Privacy route work?</a></li>
+            <li><a href="#counts">Why does the camera count differ from what I see?</a></li>
+            <li><a href="#report-camera">How do I report a missing camera?</a></li>
+            <li><a href="#offline">Does it work without a connection?</a></li>
+            <li><a href="#battery">How can I save battery?</a></li>
+            <li><a href="#foldables">How does it work on foldables?</a></li>
+            <li><a href="#contact">How do I contact you?</a></li>
+          </ul>
+        </nav>
+
+        <section aria-labelledby="alerts">
+          <h2 id="alerts">How do camera alerts work?</h2>
+          <p>
+            Your phone compares your position and heading with the camera list it has downloaded.
+            Nothing is sent anywhere to do this. When a camera is ahead of you on your road, you get
+            a chime, a short voice line such as &ldquo;License plate camera ahead, 500 feet&rdquo;
+            and a vibration, and a card shows the distance counting down.
+          </p>
+          <ul>
+            <li>
+              By default the first alert comes about 1,600&nbsp;ft (500&nbsp;m) ahead on roads under
+              45&nbsp;mph, and about half a mile (800&nbsp;m) ahead on faster roads. A reminder
+              follows at about 500&nbsp;ft (150&nbsp;m).
+            </li>
+            <li>
+              Where the data records which way a camera faces, you are only alerted for cameras
+              facing your direction of travel. Each camera alerts once as you pass it.
+            </li>
+            <li>
+              Alerts work with or without a route. Tap <strong>Drive</strong> on the map for alerts
+              only. They keep working in the background during a drive or navigation session.
+            </li>
+            <li>
+              In Settings you can choose which camera types alert, the alert distance, and whether
+              to use sound, voice and vibration.
+            </li>
+          </ul>
+          <p>
+            Sightroute is an awareness tool. Always follow traffic laws and keep your attention on
+            the road.
+          </p>
+        </section>
+
+        <section aria-labelledby="privacy-route">
+          <h2 id="privacy-route">How does a Privacy route work?</h2>
+          <p>
+            Turn on <strong>Privacy route</strong> in route preview and Sightroute looks for a route
+            with as few license plate readers on it as possible. By default it allows a sensible
+            detour: up to 35% longer or 15 minutes more, whichever is greater. If some plate readers
+            remain on a trip, the route card says how many. A setting also lets you include speed
+            and red-light cameras.
+          </p>
+        </section>
+
+        <section aria-labelledby="counts">
+          <h2 id="counts">Why does the camera count differ from what I see?</h2>
+          <ul>
+            <li>
+              <strong>The data comes from volunteers.</strong> Cameras are mapped in OpenStreetMap
+              by people who have seen them. Some aren&rsquo;t mapped yet, some have moved and some
+              have been taken down.
+            </li>
+            <li>
+              <strong>Updates take a day.</strong> We rebuild the camera list from OpenStreetMap
+              every night, and the app picks up the new list in the background.
+            </li>
+            <li>
+              <strong>Route counts are strict.</strong> A camera counts toward a route only if it is
+              within about 80&nbsp;ft (25&nbsp;m) of the route and faces your direction of travel,
+              or its direction is unknown. Cameras on side streets or facing the other way
+              don&rsquo;t count.
+            </li>
+            <li>
+              <strong>Other apps use other sources.</strong> Their numbers can differ from ours.
+            </li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="report-camera">
+          <h2 id="report-camera">How do I report a missing camera?</h2>
+          <p>
+            Sightroute&rsquo;s cameras come from OpenStreetMap, so the best fix helps everyone: add
+            the camera there. It will reach Sightroute in the next nightly update.
+          </p>
+          <ol>
+            <li>
+              Create a free account at
+              <a href="https://www.openstreetmap.org/">openstreetmap.org</a>
+              and open the map editor at the camera&rsquo;s location.
+            </li>
+            <li>Add a point exactly where the camera is mounted.</li>
+            <li>
+              Tag it. For a license plate reader use <code>man_made=surveillance</code> and
+              <code>surveillance:type=ALPR</code>. For a speed camera use
+              <code>highway=speed_camera</code>. Add <code>direction</code> with the compass bearing
+              it faces (for example <code>90</code> for east) if you know it.
+            </li>
+            <li>Save with a short comment describing what you added.</li>
+          </ol>
+          <p>
+            The OpenStreetMap wiki explains the tags for
+            <a href="https://wiki.openstreetmap.org/wiki/Tag:surveillance:type%3DALPR"
+              >plate readers</a
+            >
+            and
+            <a href="https://wiki.openstreetmap.org/wiki/Tag:highway%3Dspeed_camera"
+              >speed cameras</a
+            >. Map only what you can see from a public place, and follow OpenStreetMap&rsquo;s
+            guidelines.
+          </p>
+        </section>
+
+        <section aria-labelledby="offline">
+          <h2 id="offline">Does it work without a connection?</h2>
+          <p>
+            Partly. The camera layer and alerts work offline from the camera list on your phone. Map
+            areas you have already viewed may still show. Searching and planning routes need a
+            connection; if routing is unavailable, the app says so and alerts keep working.
+          </p>
+        </section>
+
+        <section aria-labelledby="battery">
+          <h2 id="battery">How can I save battery?</h2>
+          <ul>
+            <li>GPS uses the most power. End the drive or navigation session when you arrive.</li>
+            <li>
+              Sightroute only uses location in the background during a session you start, so it
+              doesn&rsquo;t drain battery when you aren&rsquo;t driving.
+            </li>
+            <li>
+              Turn off <strong>Keep screen awake</strong> in Settings if you rely on voice alerts.
+            </li>
+            <li>The dark map uses less power on phones with OLED screens.</li>
+            <li>On long trips, keep your phone on a charger.</li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="foldables">
+          <h2 id="foldables">How does it work on foldables?</h2>
+          <p>
+            Sightroute adapts to the space it has, on iPhone Duo and on Android foldables. Folded,
+            it works like any phone app. Unfolded, the map sits beside a panel with search, routes
+            and the turn list. Half-folded, in tabletop posture, the map stays above the fold and
+            guidance and controls sit below, where the device supports it. Nothing you need to tap
+            is placed under the hinge. If a layout looks wrong on your device, please tell us which
+            device and posture.
+          </p>
+        </section>
+
+        <section aria-labelledby="contact">
+          <h2 id="contact">How do I contact you?</h2>
+          <p>
+            Email
+            <!-- TODO(owner): replace the placeholder support address once it is set up. -->
+            <a href="mailto:support@sightroute.app">support@sightroute.app</a>. We read every
+            message.
+          </p>
+          <p>
+            For bugs and feature ideas you can also open an issue on
+            <a href="https://github.com/untamed-jr/DeFlock/issues">GitHub</a>. Issues are public, so
+            please don&rsquo;t include addresses or routes you&rsquo;d rather keep private.
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div>
+          <p>
+            Map and camera data &copy;
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>,
+            available under the
+            <a href="https://opendatacommons.org/licenses/odbl/">Open Database License (ODbL)</a>.
+            Our camera dataset is published under the ODbL too.
+          </p>
+          <p>
+            Sightroute is open source under the
+            <a href="https://github.com/untamed-jr/DeFlock/blob/main/LICENSE">Apache License 2.0</a
+            >.
+          </p>
+        </div>
+        <nav aria-label="Footer">
+          <ul>
+            <li><a href="privacy.html">Privacy policy</a></li>
+            <li><a href="terms.html">Terms of use</a></li>
+            <li><a href="support.html" aria-current="page">Support</a></li>
+            <li><a href="https://github.com/untamed-jr/DeFlock">GitHub</a></li>
+          </ul>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,125 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import type { LatLng, Place } from '@sightroute/core';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { Alert, type AlertButton } from 'react-native';
+import { RelayUnavailableError } from '../src/api/relay';
+import SearchScreen from '../src/app/search';
+import { routingStrings } from '../src/i18n/routing';
+import { usePlaces } from '../src/state/places';
+import { useTrip } from '../src/state/trip';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual<{ default: object }>('react-native-safe-area-context/jest/mock').default,
+);
+jest.mock('expo-router', () => ({
+  router: { back: jest.fn(), canGoBack: () => true, push: jest.fn(), replace: jest.fn() },
+}));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
+jest.mock('expo-location', () => ({
+  PermissionStatus: { GRANTED: 'granted' },
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: jest.fn(async () => ({ status: 'granted', canAskAgain: true })),
+  getLastKnownPositionAsync: jest.fn(async () => ({
+    coords: { latitude: 37.774929, longitude: -122.419416 },
+  })),
+  getCurrentPositionAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+}));
+
+type SearchFn = (text: string, near?: LatLng, signal?: AbortSignal) => Promise<Place[]>;
+const mockAutocomplete = jest.fn<SearchFn>();
+const mockSearch = jest.fn<SearchFn>();
+jest.mock('../src/api/relay', () => {
+  const actual = jest.requireActual<typeof import('../src/api/relay')>('../src/api/relay');
+  return {
+    ...actual,
+    getRelayClient: () => ({ autocomplete: mockAutocomplete, search: mockSearch }),
+  };
+});
+
+const t = routingStrings.search;
+const CAFE: Place = {
+  id: 'cafe',
+  name: 'Blue Cafe',
+  label: 'Blue Cafe, Oakland, CA',
+  lat: 37.8,
+  lon: -122.27,
+};
+const HOME: Place = {
+  id: 'home',
+  name: '1 Elm St',
+  label: '1 Elm St, Oakland, CA',
+  lat: 37.81,
+  lon: -122.26,
+};
+
+describe('search screen', () => {
+  beforeEach(() => {
+    mockAutocomplete.mockReset();
+    mockSearch.mockReset();
+    usePlaces.getState().clearAll();
+    useTrip.getState().clear();
+    jest.mocked(router.push).mockClear();
+  });
+
+  it('shows Home, Work and recent searches before typing', async () => {
+    usePlaces.getState().setHome(HOME);
+    usePlaces.getState().addRecent(CAFE);
+    await render(<SearchScreen />);
+    expect(screen.getByText(t.home)).toBeOnTheScreen();
+    expect(screen.getByText(HOME.label)).toBeOnTheScreen();
+    expect(screen.getByText(t.work)).toBeOnTheScreen();
+    expect(screen.getByText(t.setWorkHint)).toBeOnTheScreen();
+    expect(screen.getByText(t.recents)).toBeOnTheScreen();
+    expect(screen.getByText(CAFE.name)).toBeOnTheScreen();
+    expect(mockAutocomplete).not.toHaveBeenCalled();
+  });
+
+  it('searches near the user, and selecting a result opens the route preview', async () => {
+    mockAutocomplete.mockImplementation(async () => [CAFE]);
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-input'), 'blue ca');
+    await waitFor(() => expect(screen.getByText(CAFE.name)).toBeOnTheScreen());
+    expect(mockAutocomplete).toHaveBeenCalledTimes(1);
+    expect(mockAutocomplete.mock.calls[0]![0]).toBe('blue ca');
+    expect(mockAutocomplete.mock.calls[0]![1]).toEqual({ lat: 37.774929, lon: -122.419416 });
+
+    await fireEvent.press(screen.getByText(CAFE.name));
+    expect(usePlaces.getState().recents[0]).toEqual(CAFE);
+    expect(useTrip.getState().destination).toEqual(CAFE);
+    expect(router.push).toHaveBeenCalledWith('/route');
+  });
+
+  it('long-pressing a result offers to set it as Home or Work', async () => {
+    mockAutocomplete.mockImplementation(async () => [CAFE]);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-input'), 'blue');
+    await waitFor(() => expect(screen.getByText(CAFE.name)).toBeOnTheScreen());
+
+    await fireEvent(screen.getByTestId('result-0'), 'longPress');
+    const buttons = alert.mock.calls[0]![2] as AlertButton[];
+    await act(async () => buttons.find((b) => b.text === t.setAsWork)?.onPress?.());
+    expect(usePlaces.getState().work).toEqual(CAFE);
+    alert.mockRestore();
+  });
+
+  it('shows "Search is temporarily unavailable" with a retry', async () => {
+    mockAutocomplete.mockImplementationOnce(async () => {
+      throw new RelayUnavailableError(undefined, 502);
+    });
+    mockAutocomplete.mockImplementation(async () => [CAFE]);
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-input'), 'blue');
+    await waitFor(() => expect(screen.getByText(t.unavailableTitle)).toBeOnTheScreen());
+
+    await fireEvent.press(screen.getByTestId('search-retry'));
+    await waitFor(() => expect(screen.getByText(CAFE.name)).toBeOnTheScreen());
+    expect(mockAutocomplete).toHaveBeenCalledTimes(2);
+  });
+});

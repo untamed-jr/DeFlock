@@ -1,0 +1,189 @@
+import {
+  formatDistance,
+  formatDuration,
+  type CameraType,
+  type PlannedRoutes,
+  type ScoredRoute,
+  type Units,
+} from '@sightroute/core';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { routingStrings } from '../i18n/routing';
+import { extraMinutes, fastestRoute, type RouteCameraSummary } from '../routing/cameraSummary';
+import { useTheme } from '../theme/useTheme';
+
+const t = routingStrings.route;
+
+export interface RouteCardProps {
+  route: ScoredRoute;
+  plan: PlannedRoutes;
+  /**
+   * Cameras of every alert type on this route (the planner counts only the avoided types).
+   * `null` when the camera data couldn't be loaded: the card then makes no camera claims.
+   */
+  cameras: RouteCameraSummary | null;
+  units: Units;
+  selected: boolean;
+  onPress?: () => void;
+  /** Departure time for the arrival clock. Defaults to now. */
+  now?: Date;
+  testID?: string;
+}
+
+/** "5:42 PM": the arrival clock, in the phone's 12-hour US style. */
+export function formatClock(date: Date): string {
+  return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+/** The lines a route card shows, worked out without rendering (also used for its spoken label). */
+export function routeCardCopy(
+  route: ScoredRoute,
+  plan: PlannedRoutes,
+  cameras: RouteCameraSummary | null,
+  units: Units,
+  now: Date,
+) {
+  const fastest = fastestRoute(plan);
+  const recommended = route.id === plan.recommendedId;
+  // Without camera data the plan knows nothing about cameras, so it claims nothing about them.
+  const privacyPick = cameras !== null && plan.mode === 'privacy' && recommended;
+  return {
+    duration: formatDuration(route.durationSeconds),
+    distance: formatDistance(route.distanceMeters, units),
+    arrive: t.arrive(formatClock(new Date(now.getTime() + route.durationSeconds * 1000))),
+    cameras: cameras ? t.cameras(cameras.count) : t.camerasUnknown,
+    privacyBadge: privacyPick ? t.recommendedPrivacy : undefined,
+    fastestBadge: fastest?.id === route.id ? t.fastest : undefined,
+    avoids:
+      privacyPick && plan.avoidedCount > 0 && plan.baselineCameraCount > 0
+        ? t.avoids(plan.avoidedCount, plan.baselineCameraCount, extraMinutes(route, fastest))
+        : undefined,
+    unavoidable:
+      privacyPick && plan.unavoidableCount > 0 ? t.unavoidable(plan.unavoidableCount) : undefined,
+  };
+}
+
+function TypeDots({ types }: { types: CameraType[] }) {
+  const { colors } = useTheme();
+  if (types.length === 0) return null;
+  return (
+    <View style={styles.dots}>
+      {types.map((type) => (
+        <View key={type} style={[styles.dot, { backgroundColor: colors.camera[type] }]} />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * One route in the preview: time, distance, arrival clock and the cameras on it. With Privacy
+ * route on, the recommended route also says how many cameras it goes around and at what cost,
+ * and how many can't be avoided.
+ */
+export function RouteCard({
+  route,
+  plan,
+  cameras,
+  units,
+  selected,
+  onPress,
+  now,
+  testID,
+}: RouteCardProps) {
+  const { colors, radius, spacing, typography, minTouchTarget } = useTheme();
+  const copy = routeCardCopy(route, plan, cameras, units, now ?? new Date());
+  const label = t.cardLabel([
+    copy.privacyBadge ?? '',
+    copy.fastestBadge ?? '',
+    copy.duration,
+    copy.distance,
+    copy.arrive,
+    copy.cameras,
+    copy.avoids ?? '',
+    copy.unavoidable ?? '',
+  ]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityHint={selected ? undefined : t.selectHint}
+      accessibilityState={{ checked: selected }}
+      testID={testID}
+      style={({ pressed }) => [
+        styles.card,
+        {
+          minHeight: minTouchTarget,
+          borderRadius: radius.md,
+          padding: spacing.sm,
+          gap: spacing.xxs,
+          backgroundColor: pressed ? colors.surfaceRaised : colors.surface,
+          borderColor: selected ? colors.accent : colors.border,
+          borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+          // Keep the content still when the border thickens.
+          margin: selected ? 0 : 2 - StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      {copy.privacyBadge || copy.fastestBadge ? (
+        <View style={[styles.row, { gap: spacing.xs }]}>
+          {copy.privacyBadge ? (
+            <Text style={[typography.overline, styles.upper, { color: colors.accentText }]}>
+              {copy.privacyBadge}
+            </Text>
+          ) : null}
+          {copy.fastestBadge ? (
+            <Text style={[typography.overline, styles.upper, { color: colors.textSecondary }]}>
+              {copy.fastestBadge}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={[styles.row, styles.between, { gap: spacing.sm }]}>
+        <Text style={[typography.title, { color: colors.text }]}>{copy.duration}</Text>
+        <View
+          style={[
+            styles.chip,
+            {
+              gap: spacing.xs,
+              paddingHorizontal: spacing.xs + spacing.xxs,
+              borderRadius: radius.pill,
+            },
+            { backgroundColor: colors.surfaceRaised },
+          ]}
+        >
+          <TypeDots types={cameras?.types ?? []} />
+          <Text style={[typography.caption, styles.strong, { color: colors.text }]}>
+            {copy.cameras}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={[typography.body, { color: colors.textSecondary }]}>
+        {copy.distance} · {copy.arrive}
+      </Text>
+
+      {copy.avoids ? (
+        <Text style={[typography.bodyStrong, { color: colors.accentText }]}>{copy.avoids}</Text>
+      ) : null}
+      {copy.unavoidable ? (
+        <Text style={[typography.caption, { color: colors.textSecondary }]}>
+          {copy.unavoidable}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {},
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  between: { justifyContent: 'space-between', flexWrap: 'nowrap' },
+  upper: { textTransform: 'uppercase' },
+  strong: { fontWeight: '600' },
+  chip: { flexDirection: 'row', alignItems: 'center', minHeight: 32, flexShrink: 1 },
+  dots: { flexDirection: 'row', gap: 3 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+});

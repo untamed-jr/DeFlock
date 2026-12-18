@@ -1,0 +1,18 @@
+Sightroute
+Copyright 2026 untamed-jr (https://github.com/untamed-jr)
+
+Sightroute was created by untamed-jr. If you redistribute this software or a
+work derived from it, the Apache License 2.0 (section 4(d)) requires you to
+keep this NOTICE, crediting untamed-jr as the original creator, with your
+distribution.
+
+The names "Sightroute" and the Sightroute logo are not licensed under the
+Apache License (section 6). Forks must use a different name and logo.
+
+Third-party data
+----------------
+Camera locations: (c) OpenStreetMap contributors, available under the Open
+Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
+The Sightroute camera dataset is a derived database published under the ODbL.
+
+Map tiles: OpenFreeMap (https://openfreemap.org), built from OpenStreetMap data.

@@ -23,7 +23,7 @@ describe('about screen', () => {
     expect(screen.getByText('Free forever. No ads, no tracking, no accounts.')).toBeTruthy();
     expect(screen.getByText('© OpenStreetMap contributors')).toBeTruthy();
     expect(screen.getByText(a.license)).toBeTruthy();
-    expect(screen.getByText(/MIT License/)).toBeTruthy();
+    expect(screen.getByText(/Apache License 2.0/)).toBeTruthy();
     expect(screen.queryByText(/DeFlock/)).toBeNull();
   });
 

@@ -29,6 +29,14 @@ const HINT_AHEAD_METERS = 2000;
 const HINT_BEHIND_METERS = 200;
 /** A hinted match further than this from the line triggers a search of the whole route. */
 const HINT_MAX_OFFSET_METERS = 100;
+/**
+ * The driver is expected on the hinted segment or within this distance past its end. A segment
+ * elsewhere in the search window (behind, or further ahead) only wins when it is at least
+ * `HINT_JUMP_MARGIN_METERS` nearer, so GPS noise can't move the match to another pass of the route
+ * (the opposite carriageway before or after a U-turn, a loop ramp crossing itself).
+ */
+const HINT_CONTINUE_METERS = 150;
+const HINT_JUMP_MARGIN_METERS = 25;
 
 const cumCache = new WeakMap<LatLng[], number[]>();
 function cumulative(shape: LatLng[]): number[] {
@@ -59,12 +67,40 @@ function bestInRange(shape: LatLng[], p: LatLng, from: number, to: number): Matc
 }
 
 /**
+ * Like `bestInRange`, but prefers continuity: walking forward from `from`, returns the first
+ * segment that is a local minimum of the offset (the next segment is no nearer) and within
+ * `HINT_JUMP_MARGIN_METERS` of the range's best. Where the route doubles back inside the range,
+ * this keeps the earlier pass rather than whichever side GPS noise favors.
+ */
+function firstNearMinimum(shape: LatLng[], p: LatLng, from: number, to: number): Match | null {
+  const matches: Match[] = [];
+  let bestD = Infinity;
+  for (let i = from; i <= to; i++) {
+    const r = projectToSegment(p, shape[i]!, shape[i + 1]!);
+    matches.push({ i, t: r.t, point: r.point, d: r.distanceMeters });
+    if (r.distanceMeters < bestD) bestD = r.distanceMeters;
+  }
+  for (let k = 0; k < matches.length; k++) {
+    const m = matches[k]!;
+    const next = matches[k + 1];
+    if (m.d <= bestD + HINT_JUMP_MARGIN_METERS && (!next || !(next.d < m.d))) return m;
+  }
+  return matches[0] ?? null;
+}
+
+/**
  * Snaps a position onto the route and works out progress along it.
  *
  * Pass the previous `shapeIndex` as `hintIndex` on each fix: the search then runs from a little
- * behind the hint to 2 km ahead, which keeps out-and-back or looping routes on the right pass and
- * keeps the per-fix cost small. If the hinted match is more than 100 m off the line, the whole route
- * is searched.
+ * behind the hint to 2 km ahead, which keeps the per-fix cost small. Within that window the match
+ * moves forward from the hinted segment through the 150 m after it, and only goes elsewhere when
+ * another segment is at least 25 m nearer, which keeps out-and-back or looping routes on the right
+ * pass. If the hinted match is more than
+ * 100 m off the line, the whole route is searched.
+ *
+ * Without a hint the nearest segment of the whole route wins, which is ambiguous where the route
+ * passes the same place twice (a round trip ends where it starts). Pass 0 for the first fix on a
+ * new route.
  */
 export function snapToRoute(route: Route, p: LatLng, hintIndex?: number): RouteProgress {
   const { shape, maneuvers } = route;
@@ -84,7 +120,15 @@ export function snapToRoute(route: Route, p: LatLng, hintIndex?: number): RouteP
       while (from > 0 && cum[hint]! - cum[from]! < HINT_BEHIND_METERS) from--;
       let to = hint;
       while (to < lastSeg && cum[to]! - cum[hint]! < HINT_AHEAD_METERS) to++;
-      found = bestInRange(shape, p, from, to);
+      let near = hint;
+      while (near < to && cum[near + 1]! - cum[hint + 1]! < HINT_CONTINUE_METERS) near++;
+      found = firstNearMinimum(shape, p, hint, near);
+      for (const other of [
+        bestInRange(shape, p, from, hint - 1),
+        bestInRange(shape, p, near + 1, to),
+      ]) {
+        if (other && found && other.d + HINT_JUMP_MARGIN_METERS < found.d) found = other;
+      }
       if (found && found.d > HINT_MAX_OFFSET_METERS) found = null;
     }
     match = found ?? bestInRange(shape, p, 0, lastSeg)!;

@@ -1,0 +1,210 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  CameraIndex,
+  NoRouteError,
+  ValhallaError,
+  type Camera,
+  type LatLng,
+  type Place,
+  type Route,
+  type RouteProvider,
+  type RouteRequest,
+} from '@sightroute/core';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { RelayUnavailableError } from '../src/api/relay';
+import {
+  classifyPlanError,
+  usePlannedRoutes,
+  type PlannerDeps,
+} from '../src/routing/usePlannedRoutes';
+import { useSettings } from '../src/state/settings';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('expo-location', () => ({
+  PermissionStatus: { GRANTED: 'granted' },
+  Accuracy: { Balanced: 3 },
+  getForegroundPermissionsAsync: jest.fn(),
+  getLastKnownPositionAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+  requestForegroundPermissionsAsync: jest.fn(),
+}));
+jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
+
+const ORIGIN: LatLng = { lat: 0, lon: 0 };
+const DEST: Place = { id: 'dest', name: 'Library', label: 'Library, Town', lat: 0, lon: 0.02 };
+
+function line(points: Array<[number, number]>): LatLng[] {
+  return points.map(([lat, lon]) => ({ lat, lon }));
+}
+
+/** Fastest: straight along the equator, past an ALPR. */
+const FAST: Route = {
+  id: 'fast',
+  shape: line([
+    [0, 0],
+    [0, 0.01],
+    [0, 0.02],
+  ]),
+  distanceMeters: 2200,
+  durationSeconds: 600,
+  maneuvers: [],
+  summary: 'Main St',
+};
+
+/** A little slower, bowing north, past no cameras. */
+const SCENIC: Route = {
+  id: 'scenic',
+  shape: line([
+    [0, 0],
+    [0.005, 0.01],
+    [0, 0.02],
+  ]),
+  distanceMeters: 2500,
+  durationSeconds: 720,
+  maneuvers: [],
+  summary: 'Park Ave',
+};
+
+const CAMERAS: Camera[] = [
+  { id: 'alpr-1', lat: 0, lon: 0.01, type: 'alpr' },
+  { id: 'speed-1', lat: 0, lon: 0.015, type: 'speed' },
+];
+
+function fakeProvider(impl?: (req: RouteRequest) => Promise<Route[]>) {
+  const route = jest.fn<(req: RouteRequest, signal?: AbortSignal) => Promise<Route[]>>(
+    impl ?? (async () => [FAST, SCENIC]),
+  );
+  const provider: RouteProvider = { route };
+  return { provider, route };
+}
+
+function deps(provider: RouteProvider, origin: LatLng | null = ORIGIN): PlannerDeps {
+  return { provider, index: new CameraIndex(CAMERAS), getOrigin: async () => origin };
+}
+
+describe('usePlannedRoutes', () => {
+  beforeEach(() => {
+    useSettings.getState().resetAll();
+  });
+
+  it('plans the fastest route with Privacy route off, in one request', async () => {
+    const { provider, route } = fakeProvider();
+    const d = deps(provider);
+    const { result } = await renderHook(() => usePlannedRoutes(DEST, false, d));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.data?.recommendedId).toBe('fast');
+    expect(result.current.data?.mode).toBe('fastest');
+    expect(route).toHaveBeenCalledTimes(1);
+    const req = route.mock.calls[0]![0];
+    expect(req.origin).toEqual(ORIGIN);
+    expect(req.destination).toEqual({ lat: DEST.lat, lon: DEST.lon });
+    expect(req.units).toBe('imperial');
+  });
+
+  it('re-plans when the Privacy route toggle changes and reuses plans when toggling back', async () => {
+    const { provider, route } = fakeProvider();
+    const d = deps(provider);
+    const { result, rerender } = await renderHook(
+      ({ privacy }: { privacy: boolean }) => usePlannedRoutes(DEST, privacy, d),
+      { initialProps: { privacy: false } },
+    );
+    await waitFor(() => expect(result.current.data?.recommendedId).toBe('fast'));
+    expect(route).toHaveBeenCalledTimes(1);
+
+    await rerender({ privacy: true });
+    await waitFor(() => expect(result.current.data?.mode).toBe('privacy'));
+    expect(route).toHaveBeenCalledTimes(2);
+    expect(result.current.data?.recommendedId).toBe('scenic');
+    expect(result.current.data?.baselineCameraCount).toBe(1);
+    expect(result.current.data?.avoidedCount).toBe(1);
+    expect(result.current.data?.unavoidableCount).toBe(0);
+
+    await rerender({ privacy: false });
+    await waitFor(() => expect(result.current.data?.mode).toBe('fastest'));
+    expect(route).toHaveBeenCalledTimes(2);
+  });
+
+  it('avoids speed and red-light cameras too when the setting is on', async () => {
+    useSettings.getState().set({ avoidEnforcementCameras: true });
+    const { provider } = fakeProvider(async () => [FAST]);
+    const d = deps(provider);
+    const { result } = await renderHook(() => usePlannedRoutes(DEST, true, d));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    // Both the ALPR and the speed camera count against the only route.
+    expect(result.current.data?.unavoidableCount).toBe(2);
+  });
+
+  it.each([
+    ['unavailable', new RelayUnavailableError(undefined, 502)],
+    ['no_route', new NoRouteError()],
+    ['no_route', new ValhallaError(442, 'No path could be found for input')],
+    ['unavailable', new ValhallaError(154, 'Path distance exceeds the max distance limit')],
+    ['unavailable', new Error('boom')],
+  ] as const)('maps errors to %s', async (expected, error) => {
+    const { provider } = fakeProvider(async () => {
+      throw error;
+    });
+    const d = deps(provider);
+    const { result } = await renderHook(() => usePlannedRoutes(DEST, true, d));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe(expected);
+    expect(result.current.data).toBeUndefined();
+  });
+
+  it('reports no_location without calling the relay', async () => {
+    const { provider, route } = fakeProvider();
+    const d = deps(provider, null);
+    const { result } = await renderHook(() => usePlannedRoutes(DEST, true, d));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe('no_location');
+    expect(route).not.toHaveBeenCalled();
+  });
+
+  it('retries after a failure', async () => {
+    let fail = true;
+    const { provider, route } = fakeProvider(async () => {
+      if (fail) throw new RelayUnavailableError();
+      return [FAST];
+    });
+    const d = deps(provider);
+    const { result } = await renderHook(() => usePlannedRoutes(DEST, false, d));
+    await waitFor(() => expect(result.current.error).toBe('unavailable'));
+
+    fail = false;
+    await act(async () => result.current.retry());
+    await waitFor(() => expect(result.current.data?.recommendedId).toBe('fast'));
+    expect(result.current.error).toBeUndefined();
+    expect(route).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts the plan in flight when unmounted', async () => {
+    let seen: AbortSignal | undefined;
+    const { provider } = fakeProvider(
+      () =>
+        new Promise<Route[]>(() => {
+          /* never settles */
+        }),
+    );
+    const route = provider.route as jest.Mock<RouteProvider['route']>;
+    route.mockImplementation((_req, signal) => {
+      seen = signal;
+      return new Promise<Route[]>(() => undefined);
+    });
+    const d = deps(provider);
+    const { unmount } = await renderHook(() => usePlannedRoutes(DEST, false, d));
+    await waitFor(() => expect(seen).toBeDefined());
+    await unmount();
+    expect(seen?.aborted).toBe(true);
+  });
+});
+
+describe('classifyPlanError', () => {
+  it('treats Valhalla no-route codes as no_route', () => {
+    expect(classifyPlanError(new ValhallaError(171, 'No suitable edges'))).toBe('no_route');
+    expect(classifyPlanError(new RelayUnavailableError(undefined, 429))).toBe('unavailable');
+  });
+});

@@ -1,4 +1,18 @@
-import type { LatLng, Place, RouteProvider } from '@sightroute/core';
+import {
+  buildValhallaRequest,
+  isValhallaNoRouteCode,
+  NoRouteError,
+  parsePeliasFeatures,
+  parseValhallaResponse,
+  roundForPrivacy,
+  ValhallaError,
+  type LatLng,
+  type Place,
+  type Route,
+  type RouteProvider,
+  type RouteRequest,
+} from '@sightroute/core';
+import Constants from 'expo-constants';
 
 /**
  * CONTRACT (implemented by Task 10 — search & routing).
@@ -22,11 +36,212 @@ export class RelayUnavailableError extends Error {
   }
 }
 
-export function createRelayClient(_baseUrl: string, _token: string): RelayClient {
-  throw new Error('createRelayClient: not implemented yet (Task 10)');
+/** Header the relay checks; the only identifying-looking thing we send, and it is per-app. */
+const CLIENT_HEADER = 'X-Sightroute-Client';
+/** Per-request limit. The relay itself gives up on the upstream after 10 s. */
+export const RELAY_TIMEOUT_MS = 15_000;
+/** The relay refuses longer search text. */
+const MAX_TEXT = 200;
+/** The relay caps reverse points at 4 decimals (about 11 m); match it. */
+const REVERSE_DECIMALS = 4;
+
+type Endpoint = 'route' | 'autocomplete' | 'search' | 'reverse';
+
+/** What came back from the relay, after transport errors were mapped. */
+type RelayResult =
+  | { kind: 'ok'; body: unknown }
+  | { kind: 'rejected'; code?: number }
+  | { kind: 'unavailable'; status?: number };
+
+function abortError(): Error {
+  const err = new Error('Aborted');
+  err.name = 'AbortError';
+  return err;
 }
 
-/** App-wide client built from `expo-constants` extra.relayUrl / extra.relayToken (Task 10). */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function query(params: Record<string, string | number>): string {
+  return Object.entries(params)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+}
+
+/** Search text as the relay accepts it: trimmed and at most 200 characters. */
+function cleanText(text: string): string {
+  return text.trim().slice(0, MAX_TEXT);
+}
+
+function validPoint(p: LatLng | undefined): p is LatLng {
+  return (
+    p !== undefined &&
+    Number.isFinite(p.lat) &&
+    Number.isFinite(p.lon) &&
+    Math.abs(p.lat) <= 90 &&
+    Math.abs(p.lon) <= 180
+  );
+}
+
+/**
+ * Builds a client for the relay at `baseUrl`. Every request carries only `accept`, the app token
+ * in `X-Sightroute-Client`, and `content-type` on the route POST: no cookies, no user agent of our
+ * own, nothing about the user.
+ *
+ * Errors:
+ * - the caller's `signal` aborting rethrows the abort as-is (an `AbortError`);
+ * - network failure, the 15 s timeout, any unexpected status (401, 404, 429, 5xx, ...) or an
+ *   unreadable body: `RelayUnavailableError` with the HTTP status when there was one;
+ * - routes, `400 upstream_rejected`: `NoRouteError` for Valhalla's no-route codes (and when no code
+ *   is given, which the relay documents as usually meaning no route), otherwise `ValhallaError`;
+ * - search and reverse, `400 upstream_rejected`: no results.
+ */
+export function createRelayClient(baseUrl: string, token: string): RelayClient {
+  const base = baseUrl.replace(/\/+$/, '');
+
+  async function call(
+    endpoint: Endpoint,
+    init: { method: 'GET' | 'POST'; query?: string; body?: string },
+    signal?: AbortSignal,
+  ): Promise<RelayResult> {
+    if (signal?.aborted) throw abortError();
+    if (!base) return { kind: 'unavailable' };
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, RELAY_TIMEOUT_MS);
+    const onCallerAbort = (): void => controller.abort();
+    signal?.addEventListener('abort', onCallerAbort);
+
+    const headers: Record<string, string> = { accept: 'application/json', [CLIENT_HEADER]: token };
+    if (init.body !== undefined) headers['content-type'] = 'application/json';
+    const url = `${base}/v1/${endpoint}${init.query ? `?${init.query}` : ''}`;
+
+    try {
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: init.method,
+          headers,
+          body: init.body,
+          credentials: 'omit',
+          signal: controller.signal,
+        });
+      } catch {
+        if (signal?.aborted && !timedOut) throw abortError();
+        return { kind: 'unavailable' };
+      }
+
+      let body: unknown;
+      try {
+        body = (await response.json()) as unknown;
+      } catch {
+        if (signal?.aborted && !timedOut) throw abortError();
+        return { kind: 'unavailable', status: response.status };
+      }
+
+      if (response.ok) return { kind: 'ok', body };
+      if (response.status === 400 && isRecord(body) && body.error === 'upstream_rejected') {
+        return typeof body.code === 'number'
+          ? { kind: 'rejected', code: body.code }
+          : { kind: 'rejected' };
+      }
+      return { kind: 'unavailable', status: response.status };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onCallerAbort);
+    }
+  }
+
+  function unavailable(status?: number): RelayUnavailableError {
+    return new RelayUnavailableError(undefined, status);
+  }
+
+  /** Parses a relay body, mapping a malformed one to `RelayUnavailableError`. */
+  function parse<T>(body: unknown, parser: (json: unknown) => T): T {
+    try {
+      return parser(body);
+    } catch (err) {
+      if (err instanceof ValhallaError) throw err;
+      throw unavailable(200);
+    }
+  }
+
+  async function geocode(
+    endpoint: 'autocomplete' | 'search',
+    text: string,
+    near: LatLng | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<Place[]> {
+    const clean = cleanText(text);
+    if (!clean) {
+      if (signal?.aborted) throw abortError();
+      return [];
+    }
+    const params: Record<string, string | number> = { text: clean };
+    if (validPoint(near)) {
+      const bias = roundForPrivacy(near, 2);
+      params.lat = bias.lat;
+      params.lon = bias.lon;
+    }
+    const result = await call(endpoint, { method: 'GET', query: query(params) }, signal);
+    if (result.kind === 'rejected') return [];
+    if (result.kind === 'unavailable') throw unavailable(result.status);
+    return parse(result.body, parsePeliasFeatures);
+  }
+
+  return {
+    async route(req: RouteRequest, signal?: AbortSignal): Promise<Route[]> {
+      const body = JSON.stringify(buildValhallaRequest(req));
+      const result = await call('route', { method: 'POST', body }, signal);
+      if (result.kind === 'unavailable') throw unavailable(result.status);
+      if (result.kind === 'rejected') {
+        if (result.code === undefined || isValhallaNoRouteCode(result.code)) {
+          throw new NoRouteError();
+        }
+        throw new ValhallaError(result.code, `Routing error ${result.code}`);
+      }
+      const routes = parse(result.body, parseValhallaResponse);
+      if (routes.length === 0) throw new NoRouteError();
+      return routes;
+    },
+
+    autocomplete: (text, near, signal) => geocode('autocomplete', text, near, signal),
+    search: (text, near, signal) => geocode('search', text, near, signal),
+
+    async reverse(point: LatLng, signal?: AbortSignal): Promise<Place | null> {
+      if (!validPoint(point)) return null;
+      const p = roundForPrivacy(point, REVERSE_DECIMALS);
+      const result = await call(
+        'reverse',
+        { method: 'GET', query: query({ lat: p.lat, lon: p.lon }) },
+        signal,
+      );
+      if (result.kind === 'rejected') return null;
+      if (result.kind === 'unavailable') throw unavailable(result.status);
+      return parse(result.body, parsePeliasFeatures)[0] ?? null;
+    },
+  };
+}
+
+let shared: RelayClient | undefined;
+
+function extraString(key: string): string {
+  const extra: unknown = Constants.expoConfig?.extra;
+  if (!isRecord(extra)) return '';
+  const value = extra[key];
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * App-wide client built from `expo-constants` extra.relayUrl / extra.relayToken. Without a relay
+ * URL every call fails with `RelayUnavailableError`, so the app degrades to map and alerts only.
+ */
 export function getRelayClient(): RelayClient {
-  throw new Error('getRelayClient: not implemented yet (Task 10)');
+  shared ??= createRelayClient(extraString('relayUrl'), extraString('relayToken'));
+  return shared;
 }

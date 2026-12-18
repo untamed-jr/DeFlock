@@ -1,0 +1,69 @@
+name: Bug report
+description: Something in the app, site or tooling does not work as expected.
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please do **not** include your home address,
+        saved places, or a screenshot that shows where you live. A nearby intersection is enough.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect to see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the app
+        2. Search for ...
+        3. Tap Go
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Map and camera layer
+        - Camera alerts
+        - Search
+        - Route preview and Privacy route
+        - Turn-by-turn navigation
+        - Foldable or iPhone Duo layout
+        - Settings and onboarding
+        - Website or privacy policy
+        - Camera dataset or data tool
+        - Relay
+        - Build, CI or docs
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Settings → About shows it, for example 0.1.0 (12).
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS
+      placeholder: iPhone Duo, iOS 27.1 · Pixel 10 Pro Fold, Android 17
+  - type: dropdown
+    id: posture
+    attributes:
+      label: Fold state (foldables only)
+      options:
+        - Not a foldable
+        - Folded (outer screen)
+        - Unfolded flat
+        - Half-open (tabletop or book)
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Logs, screenshots or screen recordings help. Crop out anything that shows where you live.

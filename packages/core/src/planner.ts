@@ -21,6 +21,12 @@ export interface PlannedRoutes {
   unavoidableCount: number;
   /** Avoid-type cameras on the fastest route of the first response. */
   baselineCameraCount: number;
+  /**
+   * True when an avoidance round failed (a provider error after the first request) and the best
+   * route so far was returned. The search for a Privacy route did not finish, so
+   * `unavoidableCount` may overstate what can't be avoided. Absent otherwise.
+   */
+  degraded?: boolean;
 }
 
 export interface PlanOptions {
@@ -72,8 +78,8 @@ function shapeKey(r: Route): string {
  * 4. Recommends the fewest cameras, ties broken by duration (privacy), or the fastest route.
  *
  * Only a failure of the first request propagates (or `NoRouteError` if it returns nothing). A
- * failing avoidance round ends the loop and the best route so far is returned. An abort always
- * propagates.
+ * failing avoidance round ends the loop and the best route so far is returned with `degraded`
+ * set. An abort always propagates.
  */
 export async function planRoutes(
   provider: RouteProvider,
@@ -105,7 +111,19 @@ export async function planRoutes(
     });
   };
 
+  // Checked here too: a provider may ignore the signal, or settle just as the abort fires.
+  const throwIfAborted = (): void => {
+    if (!signal?.aborted) return;
+    const reason: unknown = signal.reason;
+    if (reason instanceof Error) throw reason;
+    const err = new Error('Aborted');
+    err.name = 'AbortError';
+    throw err;
+  };
+
+  throwIfAborted();
   const first = await provider.route({ ...req, alternates: ALTERNATES }, signal);
+  throwIfAborted();
   if (first.length === 0) throw new NoRouteError();
   addRoutes(first, 0);
 
@@ -122,8 +140,10 @@ export async function planRoutes(
   const withinCap = (): ScoredRoute[] => pool.filter((r) => r.durationSeconds <= cap);
   const bestPrivate = (): ScoredRoute => [...withinCap()].sort(byCameras)[0] ?? baseline;
 
+  let degraded = false;
   if (opts.privacy && avoidTypes.length > 0) {
     const userExcludes = req.excludeLocations ?? [];
+    const userKeys = new Set(userExcludes.map(locKey));
     let excluded: LatLng[] = [];
     for (let round = 1; round <= maxRounds; round++) {
       const best = bestPrivate();
@@ -138,7 +158,8 @@ export async function planRoutes(
       const next = mergeExcludes(userExcludes, onRoutes, excluded);
       const prior = new Set([...userExcludes, ...excluded].map(locKey));
       if (next.every((p) => prior.has(locKey(p)))) break; // nothing new to exclude
-      excluded = next.slice(userExcludes.length);
+      // `next` minus the user's own (which may hold duplicates, so don't slice by length).
+      excluded = next.filter((p) => !userKeys.has(locKey(p)));
       let routes: Route[];
       try {
         routes = await provider.route(
@@ -147,8 +168,10 @@ export async function planRoutes(
         );
       } catch (err) {
         if (signal?.aborted) throw err;
-        break; // degraded: keep what we have
+        degraded = true; // keep what we have
+        break;
       }
+      throwIfAborted();
       addRoutes(routes, round);
     }
   }
@@ -169,6 +192,7 @@ export async function planRoutes(
     avoidedCount: Math.max(0, baseline.cameraCount - recommended.cameraCount),
     unavoidableCount: recommended.cameraCount,
     baselineCameraCount: baseline.cameraCount,
+    ...(degraded ? { degraded: true } : {}),
   };
 }
 

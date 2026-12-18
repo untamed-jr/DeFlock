@@ -10,7 +10,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: 'Sightroute',
   slug: 'sightroute',
   scheme: 'sightroute',
-  version: rootPackage.version,
+  // Store version strings must be plain numbers: 1.0.0-rc.2 ships as 1.0.0 (build number differs).
+  version: rootPackage.version.split('-')[0],
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -70,6 +71,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   ],
   experiments: { typedRoutes: true },
   extra: {
+    // Set after `eas init` (owner step); EAS builds fail without it.
+    ...(process.env.EAS_PROJECT_ID ? { eas: { projectId: process.env.EAS_PROJECT_ID } } : {}),
     relayUrl: RELAY_URL,
     dataBaseUrl: DATA_BASE_URL,
     relayToken: process.env.EXPO_PUBLIC_RELAY_TOKEN ?? 'dev',

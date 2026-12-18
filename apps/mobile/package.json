@@ -60,5 +60,6 @@
     "moduleNameMapper": {
       "^@/(.*)$": "<rootDir>/src/$1"
     }
-  }
+  },
+  "license": "Apache-2.0"
 }
