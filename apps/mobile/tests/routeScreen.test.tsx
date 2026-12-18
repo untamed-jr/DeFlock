@@ -3,6 +3,7 @@ import type { Place, PlannedRoutes, ScoredRoute } from '@sightroute/core';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import RoutePreviewScreen from '../src/app/route';
+import { mapStrings } from '../src/i18n/map';
 import { routingStrings } from '../src/i18n/routing';
 import type { PlannedRoutesState } from '../src/routing/usePlannedRoutes';
 import { useSettings } from '../src/state/settings';
@@ -40,6 +41,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     Camera: () => null,
     GeoJSONSource: passthrough,
     Layer: () => null,
+    Images: () => null,
   };
 });
 
@@ -106,7 +108,7 @@ describe('route preview screen', () => {
     mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
     await render(<RoutePreviewScreen />);
     expect(screen.getByText(DEST.name)).toBeOnTheScreen();
-    expect(screen.getByText(t.attribution)).toBeOnTheScreen();
+    expect(screen.getByText(mapStrings.attribution)).toBeOnTheScreen();
     expect(mockPlan).toHaveBeenLastCalledWith(DEST, true);
     expect(screen.getByRole('switch', { name: t.privacyRoute })).toBeChecked();
     expect(screen.getByText('Avoids 3 of 3 cameras · +5 min')).toBeOnTheScreen();

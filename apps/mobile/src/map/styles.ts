@@ -109,6 +109,8 @@ export interface CameraLayerStyles {
     paint: SymbolLayerSpecification['paint'];
   };
   cameraCircle: CircleLayerSpecification['paint'];
+  /** A halo under the camera being alerted. */
+  cameraHighlight: CircleLayerSpecification['paint'];
   cameraGlyph: SymbolLayerSpecification['layout'];
   wedge: FillLayerSpecification['paint'];
   wedgeOutline: LineLayerSpecification['paint'];
@@ -143,6 +145,13 @@ export function cameraLayerStyles(colors: ThemeColors): CameraLayerStyles {
       'circle-color': typeColor(colors, ['get', 'type']),
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 7, 13, 11, 17, 14],
       'circle-stroke-color': markerStroke,
+      'circle-stroke-width': 2,
+    },
+    cameraHighlight: {
+      'circle-color': typeColor(colors, ['get', 'type']),
+      'circle-opacity': 0.35,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 14, 13, 20, 17, 26],
+      'circle-stroke-color': typeColor(colors, ['get', 'type']),
       'circle-stroke-width': 2,
     },
     cameraGlyph: {

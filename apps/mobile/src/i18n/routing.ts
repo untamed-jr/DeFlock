@@ -59,7 +59,6 @@ export const routingStrings = {
     degradedBody: 'Showing the best route found so far.',
     cardLabel: (parts: string[]) => parts.filter(Boolean).join(', '),
     selectHint: 'Selects this route',
-    attribution: '© OpenStreetMap contributors',
     mapLabel: 'Map of the routes',
   },
 } as const;

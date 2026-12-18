@@ -9,15 +9,13 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import { memo, useCallback, useMemo } from 'react';
-import { StyleSheet, type NativeSyntheticEvent } from 'react-native';
+import { StyleSheet, View, type NativeSyntheticEvent } from 'react-native';
 
-import { cameraColors, palette, type ColorScheme } from '../theme/tokens';
-
-/** OpenFreeMap styles (plan, Global Constraints). */
-export const MAP_STYLE_URLS: Record<ColorScheme, string> = {
-  light: 'https://tiles.openfreemap.org/styles/liberty',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
-};
+import { CameraLayer } from '../map/CameraLayer';
+import { Attribution } from '../map/overlays';
+import { RouteLayer } from '../map/RouteLayer';
+import { MAP_STYLE_URLS } from '../map/styles';
+import { palette, type ColorScheme } from '../theme/tokens';
 
 /** The contiguous United States, shown until the first fix arrives. */
 const US_BOUNDS: LngLatBounds = [-124.8, 24.5, -66.9, 49.4];
@@ -47,7 +45,13 @@ export interface NavMapProps {
   onUserPan: () => void;
   /** Space covered by the banner and trip bar, so the driver sits in the visible part. */
   padding?: { top?: number; bottom?: number };
+  /** Keeps the map credit clear of the screen edge (safe area), in points. Default 8. */
+  attributionLeft?: number;
+  /** Camera types to show; defaults to the types of `cameras`. */
+  visibleTypes?: readonly CameraType[];
 }
+
+const NO_TYPES: readonly CameraType[] = [];
 
 function toLngLat(p: LatLng): LngLat {
   return [p.lon, p.lat];
@@ -68,16 +72,6 @@ function routeBounds(route: Route): LngLatBounds | undefined {
   return [west, south, east, north];
 }
 
-const colorByType = [
-  'match',
-  ['get', 'type'],
-  'alpr',
-  cameraColors.alpr,
-  'speed',
-  cameraColors.speed,
-  cameraColors.red_light,
-] satisfies ['match', ['get', string], CameraType, string, CameraType, string, string];
-
 /**
  * The trip map: follows the driver course-up with a tilted camera, and draws the route line,
  * nearby cameras and the driver's position. The camera is driven from the trip's own fixes, so
@@ -94,30 +88,15 @@ export const NavMap = memo(function NavMap({
   following,
   onUserPan,
   padding,
+  attributionLeft = 8,
+  visibleTypes,
 }: NavMapProps) {
-  const routeData = useMemo<GeoJSON.Feature<GeoJSON.LineString> | null>(
+  // NavMap re-renders on every fix: keep the layer inputs stable between fixes.
+  const routes = useMemo(() => (route && route.shape.length > 1 ? [route] : []), [route]);
+  const cameraTypes = useMemo(
     () =>
-      route && route.shape.length > 1
-        ? {
-            type: 'Feature',
-            properties: {},
-            geometry: { type: 'LineString', coordinates: route.shape.map(toLngLat) },
-          }
-        : null,
-    [route],
-  );
-
-  const cameraData = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
-    () => ({
-      type: 'FeatureCollection',
-      features: cameras.map((c) => ({
-        type: 'Feature',
-        id: c.id,
-        properties: { type: c.type, active: c.id === highlightedCameraId ? 1 : 0 },
-        geometry: { type: 'Point', coordinates: [c.lon, c.lat] },
-      })),
-    }),
-    [cameras, highlightedCameraId],
+      visibleTypes ?? (cameras.length > 0 ? [...new Set(cameras.map((c) => c.type))] : NO_TYPES),
+    [visibleTypes, cameras],
   );
 
   const puckData = useMemo<GeoJSON.FeatureCollection<GeoJSON.Point>>(
@@ -168,77 +147,65 @@ export const NavMap = memo(function NavMap({
       : {};
 
   return (
-    <Map
-      style={styles.fill}
-      mapStyle={MAP_STYLE_URLS[scheme]}
-      compass={false}
-      logo={false}
-      scaleBar={false}
-      attribution
-      attributionPosition={{ bottom: (padding?.bottom ?? 0) + 8, left: 8 }}
-      onRegionWillChange={handleRegionChange}
-      testID="nav-map"
-    >
-      <Camera initialViewState={initialViewState} {...follow} />
+    <View style={styles.fill}>
+      <Map
+        style={styles.fill}
+        mapStyle={MAP_STYLE_URLS[scheme]}
+        compass={false}
+        logo={false}
+        scaleBar={false}
+        attribution={false}
+        onRegionWillChange={handleRegionChange}
+        testID="nav-map"
+      >
+        <Camera initialViewState={initialViewState} {...follow} />
 
-      {routeData ? (
-        <GeoJSONSource id="trip-route" data={routeData}>
+        {routes.length > 0 ? <RouteLayer routes={routes} selectedId={route?.id} /> : null}
+
+        <CameraLayer
+          id="trip-cameras"
+          cameras={cameras}
+          visibleTypes={cameraTypes}
+          highlightedId={highlightedCameraId}
+        />
+
+        <GeoJSONSource id="trip-puck" data={puckData}>
           <Layer
-            id="trip-route-casing"
-            type="line"
-            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': palette.white, 'line-width': 11, 'line-opacity': 0.9 }}
+            id="trip-puck-halo"
+            type="circle"
+            paint={{
+              'circle-color': palette.accent,
+              'circle-opacity': 0.25,
+              'circle-radius': 20,
+              'circle-pitch-alignment': 'map',
+            }}
           />
           <Layer
-            id="trip-route-line"
-            type="line"
-            layout={{ 'line-cap': 'round', 'line-join': 'round' }}
-            paint={{ 'line-color': palette.accent, 'line-width': 7 }}
+            id="trip-puck-dot"
+            type="circle"
+            paint={{
+              'circle-color': palette.accent,
+              'circle-radius': 9,
+              'circle-stroke-color': palette.white,
+              'circle-stroke-width': 3,
+              'circle-pitch-alignment': 'map',
+            }}
           />
         </GeoJSONSource>
-      ) : null}
+      </Map>
 
-      <GeoJSONSource id="trip-cameras" data={cameraData}>
-        <Layer
-          id="trip-cameras-dot"
-          type="circle"
-          paint={{
-            'circle-color': colorByType,
-            'circle-radius': ['case', ['==', ['get', 'active'], 1], 13, 8],
-            'circle-stroke-color': palette.white,
-            'circle-stroke-width': ['case', ['==', ['get', 'active'], 1], 4, 2],
-            'circle-pitch-alignment': 'map',
-          }}
-        />
-      </GeoJSONSource>
-
-      <GeoJSONSource id="trip-puck" data={puckData}>
-        <Layer
-          id="trip-puck-halo"
-          type="circle"
-          paint={{
-            'circle-color': palette.accent,
-            'circle-opacity': 0.25,
-            'circle-radius': 20,
-            'circle-pitch-alignment': 'map',
-          }}
-        />
-        <Layer
-          id="trip-puck-dot"
-          type="circle"
-          paint={{
-            'circle-color': palette.accent,
-            'circle-radius': 9,
-            'circle-stroke-color': palette.white,
-            'circle-stroke-width': 3,
-            'circle-pitch-alignment': 'map',
-          }}
-        />
-      </GeoJSONSource>
-    </Map>
+      {/* Map data and tiles credit, above the trip bar. */}
+      <View
+        pointerEvents="box-none"
+        style={[styles.attribution, { left: attributionLeft, bottom: (padding?.bottom ?? 0) + 8 }]}
+      >
+        <Attribution />
+      </View>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  attribution: { position: 'absolute' },
 });

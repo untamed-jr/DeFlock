@@ -240,6 +240,8 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
         following={following}
         onUserPan={onUserPan}
         padding={{ top: topHeight + insets.top, bottom: mapBottomCover }}
+        attributionLeft={Math.max(insets.left, spacing.xs)}
+        visibleTypes={alertTypes}
       />
 
       <View
@@ -339,21 +341,6 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
           />
         ) : null}
       </View>
-
-      <Text
-        style={[
-          styles.attribution,
-          typography.caption,
-          {
-            color: colors.text,
-            backgroundColor: colors.surface,
-            left: Math.max(insets.left, spacing.xs) + 36,
-            bottom: mapBottomCover + spacing.xs,
-          },
-        ]}
-      >
-        {navStrings.osmAttribution}
-      </Text>
     </View>
   );
 
@@ -544,13 +531,6 @@ const styles = StyleSheet.create({
   },
   status: { alignSelf: 'center', borderWidth: StyleSheet.hairlineWidth },
   controls: { position: 'absolute', alignItems: 'center' },
-  attribution: {
-    position: 'absolute',
-    paddingHorizontal: 6,
-    borderRadius: 6,
-    overflow: 'hidden',
-    opacity: 0.85,
-  },
   scrim: {
     position: 'absolute',
     top: 0,
