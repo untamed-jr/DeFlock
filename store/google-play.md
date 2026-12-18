@@ -36,7 +36,7 @@ under the icon closely enough not to mislead.
 ### Short description
 
 ```text
-See plate-reader, speed & red-light cameras ahead. Private routes. No tracking.
+See plate-reader, speed & red-light cameras ahead. Privacy routes. No tracking.
 ```
 
 Count: 79 / 80.
@@ -65,7 +65,7 @@ PRIVACY ROUTES
 TURN-BY-TURN NAVIGATION
 • Voice guidance, a clear maneuver banner, arrival time and distance left.
 • Automatic rerouting if you leave the route, keeping your Privacy route choice.
-• Keeps guiding you with the screen off during an active drive, with an ongoing notification so you always know it's running.
+• Alerts and guidance work while the app is open and during an active trip.
 
 MADE FOR FOLDABLES
 • Adapts to foldables: the map plus a side panel when unfolded, and the map above guidance in tabletop posture.
@@ -81,14 +81,14 @@ PRIVATE BY DESIGN
 OPEN DATA, OPEN SOURCE
 • Camera locations come from OpenStreetMap, the free map anyone can edit, and are refreshed nightly. Spot a missing camera? Add it to OpenStreetMap and everyone benefits.
 • Map data © OpenStreetMap contributors. Map tiles by OpenFreeMap.
-• Sightroute's code is open source under the MIT license.
+• Sightroute's code is open source under the Apache 2.0 license.
 
 Sightroute is free, with no in-app purchases and no catch. US only for now.
 
 Camera data is community-mapped and may be incomplete or out of date. Always follow traffic laws and keep your eyes on the road.
 ```
 
-Count: 2,713 / 4,000.
+Count: 2,670 / 4,000.
 
 ## Store settings and contact details
 
@@ -131,6 +131,7 @@ description, the user impact if it is deferred or interrupted, and a link to a v
 For the location type, pick the **Navigation** use case. Google's instruction for the video is to
 "Show the user initiating active navigation or ride tracking."
 
+- Submit this declaration only if the build you upload really ships the foreground service.
 - **Description:** "During an active drive or turn-by-turn navigation that the user starts, a
   location foreground service keeps camera alerts and voice guidance running when the screen is
   off or another app is open. A persistent notification is shown, and the service stops when the

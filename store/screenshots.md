@@ -71,7 +71,7 @@ xcrun simctl list devices available | grep -E "iPhone (18 Pro|Duo)"
 # 2. Build a release-mode app into a simulator (repeat per device name). The relay values are
 #    baked in at build time, so export them first or route and search screens won't work.
 cd apps/mobile
-export EXPO_PUBLIC_RELAY_URL="https://relay.sightroute.workers.dev"   # your relay URL
+export EXPO_PUBLIC_RELAY_URL="https://sightroute-relay.YOUR-SUBDOMAIN.workers.dev"   # your relay URL
 export EXPO_PUBLIC_RELAY_TOKEN="paste-the-app-token"                 # same as the relay's APP_TOKEN
 npx expo run:ios --configuration Release --device "iPhone 18 Pro Max"
 
@@ -123,7 +123,7 @@ Manager** create:
 ```bash
 # Build and install a release build on the running emulator (export the relay values first).
 cd apps/mobile
-export EXPO_PUBLIC_RELAY_URL="https://relay.sightroute.workers.dev"
+export EXPO_PUBLIC_RELAY_URL="https://sightroute-relay.YOUR-SUBDOMAIN.workers.dev"
 export EXPO_PUBLIC_RELAY_TOKEN="paste-the-app-token"
 npx expo run:android --variant release
 

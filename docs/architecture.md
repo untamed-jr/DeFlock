@@ -20,17 +20,18 @@ disagree, the plan's interface blocks win, and this page should be fixed.
 
 ## Monorepo layout
 
-npm workspaces, Node 22, TypeScript strict everywhere.
+npm workspaces, Node 22, TypeScript strict everywhere. Folders marked _(planned)_ are in the
+[v0.1 plan](superpowers/plans/2026-12-18-sightroute-v0.1.md) but may not exist yet.
 
 ```
 apps/mobile/                Expo SDK 58 app (React Native, expo-router)
-  src/app/                  Screens: index (map), search, route, navigate, settings, about, onboarding
-  src/map/                  MapLibre map, camera layer, route layer, user location
+  src/app/                  Screens: index (map), settings, about, onboarding; search, route, navigate (planned)
+  src/map/                  MapLibre map, camera layer, route layer, user location (planned)
   src/data/                 Camera dataset loading and the in-memory index
   src/api/relay.ts          Relay client (RouteProvider + search)
-  src/routing/              usePlannedRoutes: route preview state
-  src/nav/                  Location task, navigation progress, voice, banners
-  src/alerts/               Camera alert hook, alert card, sounds
+  src/routing/              usePlannedRoutes: route preview state (planned)
+  src/nav/                  Location task, navigation progress, voice, banners (planned)
+  src/alerts/               Camera alert hook, alert card, sounds (planned)
   src/layout/               Window-size and fold-posture layout (AdaptiveShell)
   src/state/                Persisted zustand stores: settings, places
   src/theme/, src/i18n/     Design tokens; every UI string
@@ -52,7 +53,7 @@ docs/                       This page, owner setup, release process, privacy dat
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `packages/core`     | Types (`Camera`, `Route`, `Place`…), haversine and bearing math, polyline codec, `CameraIndex` grid index, `isRelevantToTravel`, `camerasOnRoute`, `planRoutes`, `snapToRoute`, `createOffRouteDetector`, `createAlertEngine`, Valhalla/Pelias request and response adapters, `roundForPrivacy`, compact dataset codec, distance and duration formatting | Any I/O, React, or platform API                       |
 | `apps/mobile`       | UI, permissions, location updates, audio and speech, haptics, file cache, persistence, layout                                                                                                                                                                                                                                                            | Business logic that could be pure (that goes in core) |
-| `workers/relay`     | Auth by app token, input limits, rounding bias coordinates, adding `boundary.country=US`, adding the upstream API key, in-memory rate limiting, `cache-control: no-store`                                                                                                                                                                                | Logging, storage, forwarding client headers or IPs    |
+| `workers/relay`     | Auth by app token (every endpoint except `/v1/health`), input limits, rounding bias coordinates, adding `boundary.country=US`, adding the upstream API key, in-memory rate limiting, `cache-control: no-store`                                                                                                                                           | Logging, storage, forwarding client headers or IPs    |
 | `tools/camera-data` | Querying Overpass, normalizing OSM tags to `Camera`, skipping malformed elements, deduping, writing the dataset and manifest with counts and SHA-256                                                                                                                                                                                                     | Serving data (GitHub Pages does)                      |
 | `site/`             | Public pages and hosting the dataset                                                                                                                                                                                                                                                                                                                     | Tracking of any kind: no analytics, no external fonts |
 
@@ -82,7 +83,8 @@ flowchart LR
 
 ### Camera dataset lifecycle
 
-1. `camera-data.yml` runs nightly at 07:17 UTC. It queries Overpass for ALPRs
+1. `camera-data.yml` runs nightly at 07:17 UTC and calls `pages.yml`, whose build job queries
+   Overpass (once per night) for ALPRs
    (`man_made=surveillance` + `surveillance:type=ALPR`), speed cameras (`highway=speed_camera`,
    `enforcement=maxspeed` relations) and red-light cameras (`enforcement=traffic_signals`) in
    the US.
@@ -90,7 +92,9 @@ flowchart LR
    `;`-lists and cardinal letters), skips bad elements and duplicates, and writes
    `cameras.v1.json` (compact: coordinates as integers × 10⁶, type codes) plus `manifest.json`
    (count, counts by type, SHA-256, bytes, ODbL licence and attribution).
-3. `pages.yml` publishes `site/` and the data to GitHub Pages.
+3. The same `pages.yml` run publishes `site/` and the data to GitHub Pages. It refuses to publish
+   a dataset with fewer than 50,000 cameras, so a bad Overpass answer never replaces good data.
+   The first build (2026-12-18) found 150,790 cameras.
 4. The app ships with a bundled snapshot. At launch it loads the cached copy or the bundled one,
    then compares the manifest's SHA-256 in the background and downloads the new file only when it
    changed.
@@ -143,8 +147,8 @@ flowchart TD
 
 ## Background location
 
-Designed (plan Task 11; the outcome is confirmed when that task lands, and this section should
-then be updated):
+Designed (plan Task 11; this is not built yet, so the store copy only promises alerts while the
+app is open and during an active trip. Update this section when that task lands):
 
 - Permission is "When In Use" only, on both platforms. The app never requests "Always" or Android's
   `ACCESS_BACKGROUND_LOCATION`, which is blocked in `app.config.ts`.
@@ -173,11 +177,11 @@ then be updated):
 
 ## CI and automation
 
-| Workflow             | Trigger                                   | Does                                                                             |
-| -------------------- | ----------------------------------------- | -------------------------------------------------------------------------------- |
-| `ci.yml`             | push to `main`, pull requests             | `npm ci` and `npm run check`                                                     |
-| `camera-data.yml`    | nightly, manual                           | Builds the camera dataset and triggers Pages                                     |
-| `pages.yml`          | push to `main` touching `site/**`, manual | Deploys the site and data to GitHub Pages                                        |
-| `relay-deploy.yml`   | manual                                    | `wrangler deploy` with `CLOUDFLARE_API_TOKEN`                                    |
-| `release-please.yml` | push to `main`                            | Release PR, tags, GitHub Releases                                                |
-| `eas-build.yml`      | manual                                    | Android on EAS cloud; iOS on GitHub's `xcode-27` runner with `eas build --local` |
+| Workflow             | Trigger                                                                                | Does                                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `ci.yml` (CI)        | push to `main`, pull requests                                                          | `npm ci` and `npm run check`                                                                                    |
+| `camera-data.yml`    | nightly at 07:17 UTC, manual                                                           | Calls `pages.yml` so the dataset is rebuilt and published                                                       |
+| `pages.yml` (Pages)  | push to `main` touching `site/`, `tools/camera-data/`, `dataset.ts`, manual, or called | Builds the dataset from OpenStreetMap, then deploys the site and data to GitHub Pages                           |
+| `relay-deploy.yml`   | manual                                                                                 | Typecheck and test the relay, then `wrangler deploy` (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) |
+| `release-please.yml` | push to `main`, manual                                                                 | Release PR, tags, GitHub Releases                                                                               |
+| `eas-build.yml`      | manual                                                                                 | Android on EAS cloud; iOS on GitHub's `xcode-27` runner with `eas build --local`                                |

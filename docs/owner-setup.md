@@ -11,26 +11,34 @@ change, so glance at the linked page before paying for anything.
 > waiting on other companies, and they hold up TestFlight. Everything else can happen while you
 > wait.
 
+## Already done
+
+- ✅ **Change the repo default branch to `main`.** Done by the owner (Settings → General →
+  Default branch).
+- ✅ **Automatically delete head branches** after a pull request is merged. Done by the owner
+  (Settings → General → Pull Requests).
+
 ## Summary
 
-| #   | Step                                           | Cost                             | Your time | Waiting                                       |
-| --- | ---------------------------------------------- | -------------------------------- | --------- | --------------------------------------------- |
-| 1   | Check the website and domain-email requirement | $0, or a domain                  | 15 min    | —                                             |
-| 2   | Get a D-U-N-S number for the LLC               | $0                               | 15 min    | up to 5 business days, then up to 2 for Apple |
-| 3   | GitHub repository settings                     | $0                               | 20 min    | —                                             |
-| 4   | Cloudflare account and API token               | $0 (Workers Free)                | 15 min    | —                                             |
-| 5   | Stadia Maps account and questions              | $0 to start; $20/month if needed | 15 min    | Stadia's reply                                |
-| 6   | Set the relay's secrets and deploy it          | $0                               | 15 min    | —                                             |
-| 7   | Expo account, project and token                | $0 (Free plan)                   | 30 min    | —                                             |
-| 8   | Apple Developer Program (organization)         | $99/year                         | 30 min    | Apple's verification, often days              |
-| 9   | Google Play Console (organization)             | $25 once                         | 30 min    | verification, up to several days              |
-| 10  | Create the app records in both stores          | $0                               | 30 min    | —                                             |
-| 11  | Signing credentials and submission keys        | $0                               | 45 min    | —                                             |
-| 12  | First builds                                   | $0                               | 15 min    | about 30–90 min of build time                 |
-| 13  | TestFlight: internal, then a public link       | $0                               | 30 min    | Beta App Review, often about a day            |
-| 14  | Play: internal, then closed testing            | $0                               | 30 min    | Play review for closed testing                |
-| 15  | Optional: token so CI runs on release PRs      | $0                               | 10 min    | —                                             |
-| 16  | Connect your Mac to a Claude Code session      | $0                               | 10 min    | —                                             |
+| #   | Step                                               | Cost                             | Your time | Waiting                                       |
+| --- | -------------------------------------------------- | -------------------------------- | --------- | --------------------------------------------- |
+| 0   | ✅ Change the repo default branch to `main` (done) | $0                               | done      | —                                             |
+| 1   | Check the website and domain-email requirement     | $0, or a domain                  | 15 min    | —                                             |
+| 2   | Get a D-U-N-S number for the LLC                   | $0                               | 15 min    | up to 5 business days, then up to 2 for Apple |
+| 3   | GitHub repository settings                         | $0                               | 20 min    | —                                             |
+| 4   | Cloudflare account and API token                   | $0 (Workers Free)                | 15 min    | —                                             |
+| 5   | Stadia Maps account and questions                  | $0 to start; $20/month if needed | 15 min    | Stadia's reply                                |
+| 6   | Set the relay's secrets and deploy it              | $0                               | 15 min    | —                                             |
+| 7   | Expo account, project and token                    | $0 (Free plan)                   | 30 min    | —                                             |
+| 8   | Apple Developer Program (organization)             | $99/year                         | 30 min    | Apple's verification, often days              |
+| 9   | Google Play Console (organization)                 | $25 once                         | 30 min    | verification, up to several days              |
+| 10  | Create the app records in both stores              | $0                               | 30 min    | —                                             |
+| 11  | Signing credentials and submission keys            | $0                               | 45 min    | —                                             |
+| 12  | First builds                                       | $0                               | 15 min    | about 30–90 min of build time                 |
+| 13  | TestFlight: internal, then a public link           | $0                               | 30 min    | Beta App Review, often about a day            |
+| 14  | Play: internal, then closed testing                | $0                               | 30 min    | Play review for closed testing                |
+| 15  | Optional: token so CI runs on release PRs          | $0                               | 10 min    | —                                             |
+| 16  | Connect your Mac to a Claude Code session          | $0                               | 10 min    | —                                             |
 
 Running costs at launch: Apple $99/year, Google $25 once, Stadia $0 or $20/month. Everything
 else starts free.
@@ -85,8 +93,9 @@ write down exactly what D&B has on file.
 
 **Cost:** $0. **Time:** 20 minutes. Do these in the repository on github.com.
 
-1. **Default branch → `main`.** Settings → General → Default branch → switch to `main` (after
-   the lead pushes it).
+1. ✅ **Default branch → `main`.** Done. (Settings → General → Default branch.) Also done:
+   Settings → General → Pull Requests → **Automatically delete head branches**, so merged
+   branches clean themselves up.
 2. **Pages from GitHub Actions.** Settings → Pages → Build and deployment → Source → **GitHub
    Actions** ([GitHub docs](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)).
    The site and camera dataset then publish at `https://untamed-jr.github.io/DeFlock/`.
@@ -110,6 +119,7 @@ write down exactly what D&B has on file.
    | Name                      | Kind                         | From step | Used by                   |
    | ------------------------- | ---------------------------- | --------- | ------------------------- |
    | `CLOUDFLARE_API_TOKEN`    | Secret                       | 4         | `relay-deploy.yml`        |
+   | `CLOUDFLARE_ACCOUNT_ID`   | Secret                       | 4         | `relay-deploy.yml`        |
    | `EXPO_TOKEN`              | Secret                       | 7         | `eas-build.yml`           |
    | `EXPO_PUBLIC_RELAY_TOKEN` | Secret                       | 6         | `eas-build.yml` (iOS job) |
    | `EXPO_PUBLIC_RELAY_URL`   | **Variable** (Variables tab) | 6         | `eas-build.yml` (iOS job) |
@@ -130,9 +140,11 @@ per month if the app ever outgrows it
 **Time:** 15 minutes.
 
 1. Create a free account at [cloudflare.com](https://www.cloudflare.com/) and verify the email.
-2. Open **Workers & Pages** once. Cloudflare asks you to pick a `workers.dev` subdomain. Choose
-   **`sightroute`** if it's free: the app's default relay address is
-   `https://relay.sightroute.workers.dev`, so with that subdomain nothing else needs changing.
+2. Open **Workers & Pages** once. Cloudflare asks you to pick a `workers.dev` subdomain (for
+   example `sightroute`). The relay is deployed under the name `sightroute-relay`, so its address
+   will be `https://sightroute-relay.<your-subdomain>.workers.dev`. You'll need that address in
+   step 6. The app's built-in default address (`relay.sightroute.workers.dev`) is only a
+   placeholder and will not reach your relay, so always set `EXPO_PUBLIC_RELAY_URL`.
 3. Create the API token: **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"
    template → Use template**. Under Account Resources pick your account; under Zone Resources
    pick "All zones" (you have none, which is fine). **Continue to summary → Create Token**, and
@@ -141,6 +153,8 @@ per month if the app ever outgrows it
    The template grants Workers Scripts, Routes, KV, R2 write and Tail read
    ([template list](https://developers.cloudflare.com/fundamentals/api/reference/template/)).
 4. Save it as the GitHub secret **`CLOUDFLARE_API_TOKEN`** (step 3.6).
+5. Copy your **Account ID** (Workers & Pages → Overview, in the right-hand column) and save it as
+   the GitHub secret **`CLOUDFLARE_ACCOUNT_ID`**. The deploy workflow needs both secrets.
 
 ## 5. Stadia Maps account (routing and search)
 
@@ -155,7 +169,7 @@ Stadia's answer.
    open source and donation-supported, which may or may not count. **Ask Stadia before launch**
    through [their contact page](https://stadiamaps.com/contact/). Suggested message:
 
-   > Sightroute is a free, open-source (MIT) navigation app with no ads, accounts or in-app
+   > Sightroute is a free, open-source (Apache-2.0) navigation app with no ads, accounts or in-app
    > purchases, supported only by optional donations on its website. It calls your routing
    > (Valhalla) and geocoding APIs from a Cloudflare Worker. 1) Does it qualify for the Free plan,
    > or should we be on Starter? 2) For API requests, do you log or retain request content
@@ -182,23 +196,23 @@ openssl rand -hex 32                        # makes a random app token; copy it
 npx wrangler secret put APP_TOKEN           # paste that token
 ```
 
-Then deploy it: on GitHub, **Actions → relay-deploy → Run workflow**. (If you deploy before the
-secrets exist, `wrangler secret put` still works afterwards.) If the deploy log says it can't tell
-which account to use, add your Cloudflare account ID as a secret named `CLOUDFLARE_ACCOUNT_ID`.
+Then deploy it: on GitHub, **Actions → Deploy relay → Run workflow**. It tests the relay and
+then deploys it, using the two Cloudflare secrets from step 4. (If you deploy before the Worker
+secrets exist, `wrangler secret put` still works afterwards.) You don't need the optional
+`ROUTE_URL` and `GEOCODING_URL` settings unless you later host your own routing server.
 
-Check it (replace `YOUR_APP_TOKEN` with the token you just made):
+Check it with the address from the deploy log (the health check needs no token):
 
 ```bash
-curl -H "X-Sightroute-Client: YOUR_APP_TOKEN" https://relay.sightroute.workers.dev/v1/health
+curl https://sightroute-relay.YOUR-SUBDOMAIN.workers.dev/v1/health
 ```
 
-It should print `{"ok":true}`. If your subdomain isn't `sightroute`, use the URL the deploy log
-prints.
+It should print `{"ok":true}`.
 
 Now record the two values the app needs:
 
-- **`EXPO_PUBLIC_RELAY_URL`**: the relay address, for example
-  `https://relay.sightroute.workers.dev`.
+- **`EXPO_PUBLIC_RELAY_URL`**: the relay address from the deploy log, for example
+  `https://sightroute-relay.YOUR-SUBDOMAIN.workers.dev`.
 - **`EXPO_PUBLIC_RELAY_TOKEN`**: exactly the same value as `APP_TOKEN`.
 
 Add them to GitHub (step 3.6: the token as a secret, the URL as a variable) **and** to Expo
@@ -210,7 +224,8 @@ Stadia key in the app.
 
 **Cost:** $0. The Free plan includes "up to 15 Android and 15 iOS builds" at low priority; the
 Starter plan is $19/month ([Expo: pricing](https://expo.dev/pricing)). iOS builds in this repo
-run on GitHub's runners, so they don't use Expo build credits. **Time:** 30 minutes.
+run on GitHub's runners, so they don't use Expo build credits. (Expo's cloud `sdk-58` image
+reportedly has Xcode 27.1 too, so iOS could later build on EAS instead.) **Time:** 30 minutes.
 
 1. Create an account at [expo.dev/signup](https://expo.dev/signup). You can create an Expo
    organization named after the LLC and own the project there.
@@ -241,8 +256,8 @@ run on GitHub's runners, so they don't use Expo build credits. **Time:** 30 minu
    environment from the profile: store builds (our `production` profile) use **production**,
    other builds (our `preview` profile) use **preview**
    ([Expo: environment variable usage](https://docs.expo.dev/eas/environment-variables/usage/)).
-   Without these, builds fall back to the default relay URL and the token `dev`, and routing
-   won't work.
+   Without these, builds fall back to a placeholder relay address and the token `dev`, and
+   routing and search won't work.
 
 ## 8. Apple Developer Program as an organization
 

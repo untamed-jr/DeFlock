@@ -84,7 +84,8 @@ jobs:
     # `macos-latest` label is still macOS 26 with Xcode 26, so we use the `xcode-27` image
     # (macOS 27, Xcode 27.0 to 27.3; standard runners are free for public repositories) and
     # pin Xcode 27.1 below. `eas build --local` runs the same build steps as EAS cloud on
-    # this runner, using the signing credentials stored on EAS.
+    # this runner, using the signing credentials stored on EAS. (EAS's cloud `sdk-58` image
+    # reportedly has Xcode 27.1 as well; both paths are kept on purpose.)
     runs-on: xcode-27
     timeout-minutes: 120
     defaults:

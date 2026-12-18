@@ -111,8 +111,8 @@ Where each platform builds:
   on expo.dev. With submit on, EAS submits the finished build itself.
 - **iOS** builds on GitHub's `xcode-27` runner with `eas build --local`, with Xcode 27.1 selected,
   because full iPhone Duo support needs the iOS 27.1 SDK. The `.ipa` is attached to the workflow
-  run as an artifact for 14 days. Expo's cloud image for SDK 58 (`sdk-58`) currently also uses
-  Xcode 27.1, but as a release candidate build, so either path works. The local path costs
+  run as an artifact for 14 days. Expo's cloud image for SDK 58 (`sdk-58`) reportedly also ships
+  Xcode 27.1 (not verified here), so a cloud iOS build may work too. The local path costs
   nothing on a public repository and pins the exact Xcode.
 
 You can also build from the owner's Mac: `cd apps/mobile && npx eas-cli@latest build --platform ios --profile production --local`.

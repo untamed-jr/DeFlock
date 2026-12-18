@@ -122,5 +122,5 @@ The template repeats this:
 
 ## License
 
-By contributing, you agree that your code is released under the [MIT License](LICENSE), and that
+By contributing, you agree that your code is released under the [Apache License 2.0](LICENSE), and that
 camera data you add to OpenStreetMap is released under OpenStreetMap's terms (ODbL).

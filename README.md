@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/untamed-jr/DeFlock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/untamed-jr/DeFlock/ci.yml?branch=main&label=CI"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1F8A70"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://github.com/untamed-jr/DeFlock/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/untamed-jr/DeFlock?include_prereleases&sort=semver&label=release"></a>
   <img alt="Platforms: iOS | Android" src="https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey">
   <img alt="No tracking" src="https://img.shields.io/badge/tracking-none-1F8A70">
@@ -19,7 +19,8 @@
 license plate readers (ALPRs), speed cameras and red-light cameras on a calm, modern map. It gives
 you a heads-up as you approach one and, when you ask, plans a **Privacy route** with as few plate
 readers as possible. Camera alerts are worked out on your phone, there are no accounts, ads or
-analytics, and nothing about your trips is stored on a server. It's free forever, with no catch.
+analytics, and nothing about your trips is stored on a server.
+**Free forever. No ads, no tracking, no accounts.**
 
 > **Status:** pre-release (0.x). Builds go to TestFlight and the Play testing tracks first. US only.
 
@@ -28,8 +29,8 @@ analytics, and nothing about your trips is stored on a server. It's free forever
 - **Camera map.** ALPR, speed and red-light cameras from OpenStreetMap on a fast vector map, light
   or dark, grouped when zoomed out. Tap a camera for its type, facing direction and source.
 - **Alerts, computed on the phone.** A chime, a spoken line ("License plate camera ahead, 500
-  feet") and a vibration as you approach. Works with or without a route, and in the background
-  during an active drive. Respects the camera's facing direction, so cameras pointing across your
+  feet") and a vibration as you approach. Works with or without a route, while the app is open
+  and during an active trip. Respects the camera's facing direction, so cameras pointing across your
   road stay quiet. Alert distance and camera types are configurable.
 - **Privacy route.** Plans the route with the fewest plate-reader cameras within a sensible detour
   (+35% or +15 min, whichever is larger), and says plainly when some can't be avoided. Speed and
@@ -148,11 +149,13 @@ Android Studio. Routing and search need a relay URL and token in `EXPO_PUBLIC_RE
   © OpenStreetMap contributors, available under the
   [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The
   Sightroute camera dataset is a derived database and is published under the ODbL too. See
-  [NOTICE.md](NOTICE.md).
+  [NOTICE](NOTICE).
 - **What's mapped:** automated license plate readers, such as those sold by Flock Safety, tagged
   `man_made=surveillance` + `surveillance:type=ALPR`; speed cameras (`highway=speed_camera` and
   `enforcement=maxspeed`); and red-light cameras (`enforcement=traffic_signals`). Only fixed
-  infrastructure that volunteers have mapped is shown, so coverage varies by area.
+  infrastructure that volunteers have mapped is shown, so coverage varies by area. The dataset
+  built on 2026-12-18 holds about 150,800 mapped cameras (about 148,900 plate readers, 1,400
+  speed cameras and 440 red-light cameras), and the count changes as the map does.
 - **Missing or wrong camera?** Fix it on [OpenStreetMap](https://www.openstreetmap.org/edit) and
   the nightly build picks it up, or use the
   [camera issue form](https://github.com/untamed-jr/DeFlock/issues/new?template=camera_data.yml).
@@ -182,5 +185,10 @@ as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-Code: [MIT](LICENSE). Camera data: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
-© OpenStreetMap contributors.
+Code: [Apache License 2.0](LICENSE). Copyright untamed-jr.
+Anyone may use, change and share it, but redistributions must keep the [NOTICE](NOTICE) file,
+which credits untamed-jr as the original creator (Apache-2.0 section 4(d)). The Sightroute name
+and logo are not licensed for use (section 6).
+
+Camera data: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap
+contributors.

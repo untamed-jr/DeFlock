@@ -7,8 +7,9 @@ reference pages (checked 2026-12-18). The character counts below were measured w
 re-check them if you edit the copy.
 
 **Before you submit, check every claim against the build you are submitting.** In particular,
-background guidance with the screen off and the half-folded iPhone Duo layout are designed in
-but marked best-effort in the plan. Remove a bullet rather than ship a claim the build can't keep.
+background behavior (guidance with the screen off) is still being built, so this copy only
+promises alerts while the app is open and during an active trip, and the half-folded iPhone Duo
+layout is marked best-effort in the plan. Remove a bullet rather than ship a claim the build can't keep.
 
 ## Rules this copy follows
 
@@ -30,7 +31,7 @@ but marked best-effort in the plan. Remove a bullet rather than ship a claim the
 | Field              | Value                                                                                                      | Limit / count |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- | ------------- |
 | Name               | `Sightroute`                                                                                               | 10 / 30       |
-| Subtitle           | `Camera alerts, private routes`                                                                            | 29 / 30       |
+| Subtitle           | `Camera alerts, Privacy routes`                                                                            | 29 / 30       |
 | Bundle ID          | `app.sightroute`                                                                                           |               |
 | SKU                | `sightroute-ios`                                                                                           |               |
 | Primary category   | Navigation                                                                                                 |               |
@@ -102,7 +103,7 @@ PRIVACY ROUTES
 TURN-BY-TURN NAVIGATION
 • Voice guidance, a clear maneuver banner, arrival time and distance left.
 • Automatic rerouting if you leave the route, keeping your Privacy route choice.
-• Keeps guiding you with the screen off during an active drive, with the system location indicator showing.
+• Alerts and guidance work while the app is open and during an active trip.
 
 BUILT FOR FOLDABLES
 • Adapts to iPhone Duo: the map plus a side panel when open, and the map above guidance when half-folded where the system supports it.
@@ -118,14 +119,14 @@ PRIVATE BY DESIGN
 OPEN DATA, OPEN SOURCE
 • Camera locations come from OpenStreetMap, the free map anyone can edit, and are refreshed nightly. Spot a missing camera? Add it to OpenStreetMap and everyone benefits.
 • Map data © OpenStreetMap contributors. Map tiles by OpenFreeMap.
-• Sightroute's code is open source under the MIT license.
+• Sightroute's code is open source under the Apache 2.0 license.
 
 Sightroute is free, with no in-app purchases and no catch. US only for now.
 
 Camera data is community-mapped and may be incomplete or out of date. Always follow traffic laws and keep your eyes on the road.
 ```
 
-Count: 2,715 / 4,000 characters.
+Count: 2,690 / 4,000 characters.
 
 ### What's New (first release)
 
