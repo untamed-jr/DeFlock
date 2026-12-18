@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="brand/logo-horizontal.svg" alt="Sightroute" width="360">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logo-horizontal.svg">
+    <img src="brand/logo-horizontal-on-light.svg" alt="Sightroute" width="360">
+  </picture>
 </p>
 
 <p align="center">
