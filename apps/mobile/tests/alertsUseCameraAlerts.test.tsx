@@ -9,14 +9,14 @@ import { act, fireEvent, render, renderHook, screen } from '@testing-library/rea
 import { AccessibilityInfo } from 'react-native';
 
 import { AlertCard } from '../src/alerts/AlertCard';
-import { nearestCameraAhead } from '../src/alerts/nearest';
+import { nearestCameraAhead, routeCameraIds } from '../src/alerts/nearest';
 import {
   useCameraAlerts,
   type AlertSettings,
   type CameraAlertDeps,
 } from '../src/alerts/useCameraAlerts';
 import type { SpeechLine } from '../src/nav/speechQueue';
-import { DEG_PER_METER, fixAt } from './navFixtures';
+import { DEG_PER_METER, eastRoute, fixAt } from './navFixtures';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -284,6 +284,68 @@ describe('useCameraAlerts', () => {
     expect(empty.current.alert).toBeNull();
   });
 
+  it('route mode: only cameras on the route alert; without the filter all do', async () => {
+    const h = harness();
+    const onRoute = cam('on-route', 300);
+    const parallel = cam('parallel', 320, 'speed');
+    const only = new Set(['on-route']);
+    const { result, rerender } = await renderHook(
+      ({ ids }: { ids: ReadonlySet<string> | null }) =>
+        useCameraAlerts(h.index, settings, { deps: h.deps, onlyCameraIds: ids }),
+      { initialProps: { ids: only as ReadonlySet<string> | null } },
+    );
+    h.emit({ kind: 'approach', camera: parallel, distanceMeters: 320 });
+    await act(async () => result.current.handleFix(fixAt(0)));
+    expect(h.deps.playSound).not.toHaveBeenCalled();
+    expect(h.deps.say).not.toHaveBeenCalled();
+    expect(h.deps.haptic).not.toHaveBeenCalled();
+    expect(result.current.alert).toBeNull();
+
+    // Its reminder and pass are ignored too.
+    h.emit({ kind: 'reminder', camera: parallel, distanceMeters: 150 });
+    await act(async () => result.current.handleFix(fixAt(170)));
+    expect(h.deps.playSound).not.toHaveBeenCalled();
+    expect(h.deps.haptic).not.toHaveBeenCalled();
+
+    h.emit({ kind: 'approach', camera: onRoute, distanceMeters: 120 });
+    await act(async () => result.current.handleFix(fixAt(180)));
+    expect(h.deps.playSound).toHaveBeenCalledWith('chime');
+    expect(result.current.alert?.camera.id).toBe('on-route');
+
+    // Off the route (or Drive mode): the filter is lifted.
+    await rerender({ ids: null });
+    h.emit({ kind: 'approach', camera: cam('elsewhere', 600), distanceMeters: 400 });
+    await act(async () => result.current.handleFix(fixAt(200)));
+    expect(h.deps.say).toHaveBeenCalledTimes(2);
+  });
+
+  it('a camera can alert again after it was passed, and a far-away pass still dismisses', async () => {
+    const h = harness();
+    const camera = cam('c1', 400);
+    const { result } = await renderHook(() => useCameraAlerts(h.index, settings, { deps: h.deps }));
+    h.emit({ kind: 'approach', camera, distanceMeters: 400 });
+    await act(async () => result.current.handleFix(fixAt(0)));
+    const firstLine = h.said[0]!;
+    // After a tunnel the pass arrives late, far beyond the camera.
+    h.emit({ kind: 'passed', camera, distanceMeters: 700 });
+    await act(async () => result.current.handleFix(fixAt(450)));
+    expect(result.current.alert).toBeNull();
+    expect(firstLine.isStale?.()).toBe(true);
+
+    // Coming back toward it: a fresh alert, card and voice line.
+    h.emit({ kind: 'approach', camera, distanceMeters: 350 });
+    await act(async () => result.current.handleFix(fixAt(750)));
+    expect(result.current.alert).toMatchObject({ camera, distanceMeters: 350 });
+    expect(h.deps.playSound).toHaveBeenCalledTimes(2);
+    expect(h.said).toHaveLength(2);
+    expect(h.said[1]!.key).toBe(h.said[0]!.key);
+    expect(textOf(h.said[1]!)).toBe('License plate camera ahead, a quarter mile');
+
+    h.emit({ kind: 'passed', camera, distanceMeters: 30 });
+    await act(async () => result.current.handleFix(fixAt(430)));
+    expect(result.current.alert).toBeNull();
+  });
+
   it('works with the real engine end to end', async () => {
     const real = harness();
     const index = new CameraIndex([cam('osm-n1', 600)]);
@@ -348,5 +410,37 @@ describe('nearestCameraAhead', () => {
     );
     expect(nearestCameraAhead(index, { lat: 0, lon: 0 }, undefined, ['alpr'])).toBeNull();
     expect(nearestCameraAhead(index, { lat: 0, lon: 0 }, 0, ['alpr', 'speed'])).toBeNull();
+  });
+});
+
+describe('routeCameraIds', () => {
+  it('keeps cameras within 40 m of the route line and of the alert types', () => {
+    const at = (
+      id: string,
+      east: number,
+      north: number,
+      type: Camera['type'] = 'alpr',
+    ): Camera => ({
+      id,
+      lat: north * DEG_PER_METER,
+      lon: east * DEG_PER_METER,
+      type,
+    });
+    const index = new CameraIndex([
+      at('on', 500, 10),
+      at('edge', 800, 35),
+      at('parallel', 600, 90),
+      at('speed-on', 900, 5, 'speed'),
+      // Faces across the road: kept here, the alert engine decides on direction.
+      { ...at('sideways', 1200, 8), directions: [0] },
+    ]);
+    const route = eastRoute('r', 2000);
+    expect([...routeCameraIds(route, index, ['alpr', 'speed', 'red_light'])].sort()).toEqual([
+      'edge',
+      'on',
+      'sideways',
+      'speed-on',
+    ]);
+    expect([...routeCameraIds(route, index, ['speed'])]).toEqual(['speed-on']);
   });
 });

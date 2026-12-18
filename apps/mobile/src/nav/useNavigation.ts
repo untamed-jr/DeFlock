@@ -1,14 +1,8 @@
-import {
-  CAMERA_TYPES,
-  planRoutes,
-  type CameraIndex,
-  type CameraType,
-  type Fix,
-  type Place,
-} from '@sightroute/core';
+import { planRoutes, type CameraIndex, type Fix, type Place } from '@sightroute/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getRelayClient } from '../api/relay';
+import { avoidTypesFor } from '../routing/cameraSummary';
 import { useSettings } from '../state/settings';
 import { selectedRoute, useTrip } from '../state/trip';
 import { startTripTracking } from './locationTask';
@@ -48,11 +42,6 @@ const defaultDeps: NavDeps = {
   silence: () => voice.silence(),
 };
 
-/** Camera types counted on a route and avoided by Privacy route: ALPR, plus the others if set. */
-export function avoidTypesFor(avoidEnforcementCameras: boolean): CameraType[] {
-  return avoidEnforcementCameras ? [...CAMERA_TYPES] : ['alpr'];
-}
-
 /**
  * Runs a navigation or Drive session for as long as the component is mounted.
  *
@@ -88,6 +77,8 @@ export function useNavigation(options: UseNavigationOptions): Navigation {
     weakSignal: false,
     rerouting: false,
     rerouteUnavailable: false,
+    rerouteDegraded: false,
+    offRoute: false,
   }));
 
   useEffect(() => {

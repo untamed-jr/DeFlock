@@ -215,6 +215,34 @@ describe('trip location tracking', () => {
     expect(mod.isTripTrackingActive()).toBe(false);
   });
 
+  it('a start right after a stop waits for it, so the late stop cannot switch the new trip off', async () => {
+    const { mod, location } = load();
+    const stop = await mod.startTripTracking(() => undefined);
+
+    // The first stop's native check is slow.
+    let release: ((started: boolean) => void) | undefined;
+    location.hasStartedLocationUpdatesAsync.mockImplementationOnce(
+      () =>
+        new Promise<boolean>((r) => {
+          release = r;
+        }),
+    );
+    stop();
+    const second = jest.fn();
+    const restarted = mod.startTripTracking(second);
+    await new Promise((r) => setTimeout(r, 0));
+    // The new start has not touched the native side yet.
+    expect(location.startLocationUpdatesAsync).toHaveBeenCalledTimes(1);
+
+    release?.(true);
+    const stopSecond = await restarted;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(location.startLocationUpdatesAsync).toHaveBeenCalledTimes(2);
+    expect(await location.hasStartedLocationUpdatesAsync('x')).toBe(true);
+    expect(mod.isTripTrackingActive()).toBe(true);
+    stopSecond();
+  });
+
   it('a new trip replaces the previous one', async () => {
     const { mod, executor } = load();
     const first = jest.fn();

@@ -55,6 +55,12 @@ const defaultDeps: CameraAlertDeps = {
 export interface UseCameraAlertsOptions {
   /** In-trip mute: silences the chime and the voice. The card and vibration stay. */
   muted?: boolean;
+  /**
+   * When set, only these cameras alert (route mode: the cameras on the active route). The engine
+   * knows nothing about roads, so without this a camera on a parallel street or an overpass can
+   * alert. Leave undefined or null in Drive mode and while off the route.
+   */
+  onlyCameraIds?: ReadonlySet<string> | null;
   deps?: Partial<CameraAlertDeps>;
 }
 
@@ -134,9 +140,10 @@ export function useCameraAlerts(
   const [alert, setAlert] = useState<ActiveAlert | null>(null);
 
   // The fix handler reads the latest settings without being recreated.
-  const live = useRef({ settings, muted, deps });
+  const onlyCameraIds = options.onlyCameraIds ?? null;
+  const live = useRef({ settings, muted, deps, onlyCameraIds });
   useEffect(() => {
-    live.current = { settings, muted, deps };
+    live.current = { settings, muted, deps, onlyCameraIds };
   });
 
   const publish = useCallback(() => {
@@ -164,7 +171,7 @@ export function useCameraAlerts(
   const handleFix = useCallback(
     (fix: Fix) => {
       if (!engine || !isUsableFix(fix)) return;
-      const { settings: s, muted: isMuted, deps: d } = live.current;
+      const { settings: s, muted: isMuted, deps: d, onlyCameraIds: only } = live.current;
       const map = tracked.current;
       const events = engine.update(fix);
 
@@ -185,6 +192,8 @@ export function useCameraAlerts(
         if (event.kind === 'passed') {
           map.delete(event.camera.id);
         } else if (event.kind === 'approach') {
+          // Not on the route being driven: a parallel street or an overpass.
+          if (only && !only.has(event.camera.id)) continue;
           map.set(event.camera.id, {
             camera: event.camera,
             distance: event.distanceMeters,
@@ -193,7 +202,7 @@ export function useCameraAlerts(
           });
           // Events arrive nearest first: the nearest new camera is the one announced.
           approach ??= event.camera;
-        } else {
+        } else if (map.has(event.camera.id)) {
           reminder = true;
         }
       }

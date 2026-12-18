@@ -21,7 +21,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlertCard } from '../alerts/AlertCard';
-import { nearestCameraAhead } from '../alerts/nearest';
+import { nearestCameraAhead, routeCameraIds } from '../alerts/nearest';
 import { prepareAlertAudio, releaseAlertAudio } from '../alerts/sounds';
 import { useCameraAlerts } from '../alerts/useCameraAlerts';
 import { Button } from '../components/Button';
@@ -45,6 +45,8 @@ const MAP_CAMERA_RADIUS_METERS = 3000;
 /** The camera list is rebuilt when the driver has moved about this far (0.005° ≈ 500 m). */
 const MAP_CAMERA_GRID_DEGREES = 0.005;
 const MAX_MAP_CAMERAS = 400;
+/** How long the note about an unfinished Privacy reroute stays up. */
+const DEGRADED_NOTE_MS = 12_000;
 
 function leave(): void {
   if (router.canDismiss()) router.dismissTo('/');
@@ -112,8 +114,34 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
     () => ({ alertTypes, alertDistanceMeters, alertSound, alertVoice, alertHaptics, units }),
     [alertTypes, alertDistanceMeters, alertSound, alertVoice, alertHaptics, units],
   );
-  const alerts = useCameraAlerts(index, alertSettings, { muted });
+  // Route mode: only cameras on the route alert (set below, once the route is known).
+  const [onlyCameraIds, setOnlyCameraIds] = useState<ReadonlySet<string> | null>(null);
+  const alerts = useCameraAlerts(index, alertSettings, { muted, onlyCameraIds });
   const nav = useNavigation({ mode, index, muted, onFix: alerts.handleFix });
+
+  // Recomputed once per route or reroute. Off the route (and in Drive mode) every camera ahead
+  // alerts, because the route line no longer says which road the driver is on.
+  const navRoute = nav.route;
+  const offRoute = nav.offRoute;
+  useEffect(() => {
+    setOnlyCameraIds(
+      mode === 'route' && navRoute && index && !offRoute
+        ? routeCameraIds(navRoute, index, alertTypes)
+        : null,
+    );
+  }, [mode, navRoute, index, offRoute, alertTypes]);
+
+  // The "couldn't finish" note after a reroute is shown briefly, not for the rest of the trip.
+  const [showDegraded, setShowDegraded] = useState(false);
+  useEffect(() => {
+    if (!nav.rerouteDegraded) return undefined;
+    setShowDegraded(true);
+    const timer = setTimeout(() => setShowDegraded(false), DEGRADED_NOTE_MS);
+    return () => {
+      clearTimeout(timer);
+      setShowDegraded(false);
+    };
+  }, [nav.rerouteDegraded, navRoute]);
   const tripRunning = nav.status === 'starting' || nav.status === 'active';
 
   // Audio session for the trip, released when it ends.
@@ -185,13 +213,15 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
     ? navStrings.status.rerouting
     : nav.rerouteUnavailable
       ? navStrings.status.rerouteUnavailable
-      : cameraStatus === 'error'
-        ? navStrings.status.camerasUnavailable
-        : !index
-          ? navStrings.status.camerasLoading
-          : nav.weakSignal
-            ? navStrings.status.weakGps
-            : null;
+      : showDegraded
+        ? navStrings.status.rerouteDegraded
+        : cameraStatus === 'error'
+          ? navStrings.status.camerasUnavailable
+          : !index
+            ? navStrings.status.camerasLoading
+            : nav.weakSignal
+              ? navStrings.status.weakGps
+              : null;
 
   const stats = tripStats(mode, nav, units, nextCamera);
   // In the overlay arrangement the trip bar covers the bottom of the map.

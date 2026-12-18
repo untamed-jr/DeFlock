@@ -1,4 +1,5 @@
 import {
+  camerasOnRoute,
   angleDiffDegrees,
   bearingDegrees,
   haversineMeters,
@@ -7,6 +8,7 @@ import {
   type CameraIndex,
   type CameraType,
   type LatLng,
+  type Route,
 } from '@sightroute/core';
 
 export interface CameraAhead {
@@ -41,4 +43,25 @@ export function nearestCameraAhead(
     if (!best || distanceMeters < best.distanceMeters) best = { camera, distanceMeters };
   }
   return best;
+}
+
+/** A camera this close to the route line counts as being on the route. */
+export const ROUTE_ALERT_BUFFER_METERS = 40;
+
+/**
+ * Ids of the cameras of the given types within 40 m of the route line. In route mode only these
+ * alert, which keeps out cameras on parallel streets and overpasses. Matched on distance alone;
+ * the alert engine still checks which way each camera faces. Compute once per route or reroute.
+ */
+export function routeCameraIds(
+  route: Route,
+  index: CameraIndex,
+  types: readonly CameraType[],
+): Set<string> {
+  const hits = camerasOnRoute(route.shape, index, {
+    bufferMeters: ROUTE_ALERT_BUFFER_METERS,
+    types: [...types],
+    directional: false,
+  });
+  return new Set(hits.map((hit) => hit.camera.id));
 }

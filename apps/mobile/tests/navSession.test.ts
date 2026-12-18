@@ -366,6 +366,45 @@ describe('navigation session', () => {
     expect(t.session.getSnapshot().route?.id).toBe('east');
   });
 
+  it('seeds the snap at the start of the route, so a round trip does not snap to its end', async () => {
+    const out = eastRoute('loop', 1000);
+    // Out and back along the same street: the last point is the first.
+    const loop = { ...out, shape: [...out.shape, out.shape[0]!], distanceMeters: 2000 };
+    loop.maneuvers[1]!.beginShapeIndex = 2;
+    loop.maneuvers[1]!.endShapeIndex = 2;
+    loop.maneuvers[0]!.endShapeIndex = 2;
+    const t = setup({ config: { route: loop } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(5));
+    const snap = t.session.getSnapshot();
+    expect(snap.status).toBe('active');
+    expect(snap.progress?.shapeIndex).toBe(0);
+    expect(snap.progress?.remainingMeters).toBeGreaterThan(1900);
+  });
+
+  it('exposes offRoute, and flags a reroute that could not finish planning around cameras', async () => {
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(async () => ({
+      ...planOf(eastRoute('degraded', 1500, 300 / 111_195)),
+      degraded: true,
+    }));
+    const t = setup({ deps: { planRoutes } });
+    t.session.start();
+    await flush();
+    t.fix(fixAt(100));
+    expect(t.session.getSnapshot().offRoute).toBe(false);
+    t.fix(fixAt(110, 300));
+    expect(t.session.getSnapshot().offRoute).toBe(false);
+    t.fix(fixAt(120, 300));
+    expect(t.session.getSnapshot().offRoute).toBe(true);
+    await flush();
+    const snap = t.session.getSnapshot();
+    expect(snap.route?.id).toBe('degraded');
+    expect(snap.offRoute).toBe(false);
+    expect(snap.rerouteDegraded).toBe(true);
+    expect(snap.rerouteUnavailable).toBe(false);
+  });
+
   it('Drive mode tracks position and speed without a route', async () => {
     const t = setup({ config: { mode: 'drive', route: undefined } });
     t.session.start();

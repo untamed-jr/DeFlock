@@ -43,9 +43,10 @@ App" authorization, iOS keeps delivering updates after the app goes to the backg
 the session was started in the foreground, and shows the blue indicator because we pass
 `showsBackgroundLocationIndicator: true`.
 
-The consumer also calls `startMonitoringSignificantLocationChanges`. That service can relaunch a
-terminated app only with "Always" authorization, which Sightroute never has, so it does nothing
-here.
+The consumer also calls `startMonitoringSignificantLocationChanges`. As far as we know that
+service only relaunches a terminated app with "Always" authorization, which Sightroute never has;
+this is from Apple's documentation, not from the expo-location source, and is on the list to
+verify below.
 
 Geofencing (`startGeofencingAsync`) does require background permission. Sightroute does not use
 it.
@@ -97,8 +98,13 @@ guards keep location from running with no trip:
    arrival and when the screen unmounts.
 2. If End or unmount happens while tracking is still starting, the session stops it the moment
    the start finishes.
-3. When `locationTask.ts` loads, it stops the task if a previous run left it registered.
-4. If the task fires and no trip session exists, the task stops itself.
+3. When `locationTask.ts` loads, it stops the task if a previous run left it registered. This
+   depends on the module being loaded at app start. Today it is, because expo-router loads every
+   route module up front (`EXPO_ROUTER_IMPORT_MODE` is `sync` unless async routes are turned on)
+   and `app/navigate.tsx` imports it. To not depend on that, `app/_layout.tsx` should have a
+   side-effect import: `import '../nav/locationTask';`.
+4. If the task fires and no trip session exists, the task stops itself. And if it fires before the
+   task is defined at all, expo-task-manager's own JS unregisters it (`build/TaskManager.js`).
 
 On Android, `killServiceOnDestroy: true` also ends the foreground service when the app is
 swiped away.
@@ -126,6 +132,10 @@ the Android items need a tester or an emulator with mock locations.
   for a whole trip, with "While Using the App" permission.
 - iOS: chime and speech are audible from the background, and music returns to full volume after
   each line.
+- iOS: speech with `useApplicationAudioSession: false` is audible with the ringer switch on
+  silent and from the background. If it isn't, change that option to `true` in
+  `src/nav/voice.ts` so speech uses the app's own session (which is set to play in silent mode).
+- iOS: a terminated app is not relaunched by significant-location-change monitoring.
 - Android: the foreground-service notification appears and updates continue in the background.
 - Android: how late fixes arrive in the background. They are handed to JS through a JobScheduler
   job, which may add delay. If alerts turn out late, the fix is native: deliver fixes from the

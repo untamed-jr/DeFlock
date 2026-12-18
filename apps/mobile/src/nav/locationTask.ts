@@ -172,11 +172,9 @@ async function startSession(
   const mine: Session = { onFix, lastTimestamp: 0 };
   session = mine;
 
-  let usingTask = false;
   let watch: Location.LocationSubscription | null = null;
   try {
     await Location.startLocationUpdatesAsync(TRIP_LOCATION_TASK, taskOptions(mode));
-    usingTask = true;
   } catch {
     // Expo Go, a refused foreground-service start, or no task manager: foreground-only updates.
     try {
@@ -201,7 +199,12 @@ async function startSession(
       if (stopCurrent === stopAsync) stopCurrent = null;
       watch?.remove();
       watch = null;
-      if (usingTask) await stopTaskUpdates();
+      // Also on the watch path: makes sure no task registration is left behind.
+      const stopped = stopTaskUpdates();
+      // A start issued right after this stop waits for it, so a late native stop can never
+      // switch off the next trip's updates.
+      startQueue = Promise.all([startQueue, stopped]).then(() => undefined);
+      await stopped;
     })();
     return stopping;
   };

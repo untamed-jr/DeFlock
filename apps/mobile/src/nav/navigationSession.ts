@@ -59,6 +59,10 @@ export interface NavSnapshot {
   rerouting: boolean;
   /** Off route and a reroute could not be made (offline, relay down, camera data missing). */
   rerouteUnavailable: boolean;
+  /** The last reroute could not finish planning around cameras; the best route found is used. */
+  rerouteDegraded: boolean;
+  /** True while the driver is off the route (2 consecutive fixes beyond the threshold). */
+  offRoute: boolean;
 }
 
 export interface NavDeps {
@@ -114,6 +118,8 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
     weakSignal: false,
     rerouting: false,
     rerouteUnavailable: false,
+    rerouteDegraded: false,
+    offRoute: false,
   };
   const listeners = new Set<() => void>();
   let started = false;
@@ -121,7 +127,8 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
   let stopTracking: (() => void) | null = null;
 
   let route = config.route;
-  let hint: number | undefined;
+  // Always hinted, from the start of the route: without a hint a round trip can snap to its end.
+  let hint = 0;
   let offRoute = createOffRouteDetector();
   const announcer = createGuidanceAnnouncer();
   let lastRerouteAt = Number.NEGATIVE_INFINITY;
@@ -141,7 +148,7 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
 
   const useRoute = (next: Route): void => {
     route = next;
-    hint = undefined;
+    hint = 0;
     offRoute = createOffRouteDetector();
     announcer.reset();
     currentManeuver = -1;
@@ -182,7 +189,14 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
         if (stopped || abort.signal.aborted) return;
         rerouteAbort = null;
         useRoute(next);
-        update({ route: next, progress: undefined, rerouting: false, rerouteUnavailable: false });
+        update({
+          route: next,
+          progress: undefined,
+          rerouting: false,
+          rerouteUnavailable: false,
+          rerouteDegraded: planned.degraded === true,
+          offRoute: false,
+        });
         config.onReroute?.(planned);
       })
       .catch(() => {
@@ -249,6 +263,7 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
       heading,
       progress,
       weakSignal: false,
+      offRoute: isOff,
       // Back on the route: the notice has done its job.
       rerouteUnavailable: isOff ? snapshot.rerouteUnavailable : false,
     });

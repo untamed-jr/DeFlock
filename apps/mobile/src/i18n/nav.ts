@@ -62,6 +62,7 @@ export const navStrings = {
   status: {
     rerouting: 'Rerouting…',
     rerouteUnavailable: 'Offline — rerouting unavailable',
+    rerouteDegraded: 'Couldn’t finish the Privacy route — using the best route found',
     camerasLoading: 'Camera data is still loading',
     camerasUnavailable: 'Camera data unavailable — alerts are off',
     weakGps: 'Waiting for a clearer GPS signal',

@@ -3,7 +3,8 @@ import { CameraIndex, type Fix, type Place, type PlannedRoutes } from '@sightrou
 import { act, renderHook } from '@testing-library/react-native';
 
 import type { NavDeps } from '../src/nav/navigationSession';
-import { avoidTypesFor, useNavigation } from '../src/nav/useNavigation';
+import { useNavigation } from '../src/nav/useNavigation';
+import { avoidTypesFor } from '../src/routing/cameraSummary';
 import { useSettings } from '../src/state/settings';
 import { selectedRoute, useTrip } from '../src/state/trip';
 import { eastRoute, fixAt, planOf } from './navFixtures';
