@@ -8,7 +8,11 @@ import { decodeDataset, type Camera, type CompactDataset } from '@sightroute/cor
 import { buildOutputs, formatReport, writeOutputs } from '../src/build';
 import { CliError, run } from '../src/cli';
 import { normalizeElements } from '../src/normalize';
-import type { OverpassResponse } from '../src/overpass';
+import {
+  OVERPASS_ENDPOINTS,
+  type FetchOverpassOptions,
+  type OverpassResponse,
+} from '../src/overpass';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/overpass-sample.json', import.meta.url));
 const NOW = () => new Date('2026-12-18T07:17:00.000Z');
@@ -89,6 +93,19 @@ describe('writeOutputs and the CLI', () => {
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('queries the main instance and mirrors by default, or only --endpoint when given', async () => {
+    const seen: Array<readonly string[] | undefined> = [];
+    const fetch = async (_q: string, opts: FetchOverpassOptions): Promise<OverpassResponse> => {
+      seen.push(opts.endpoint ? [opts.endpoint] : opts.endpoints);
+      return JSON.parse(await readFile(FIXTURE, 'utf8')) as OverpassResponse;
+    };
+    const quiet = { stdout: () => {}, stderr: () => {}, fetch, appSnapshotDir: join(dir, 'app') };
+    await run(['--out', join(dir, 'a'), '--min-count', '0'], quiet);
+    await run(['--out', join(dir, 'b'), '--min-count', '0', '--endpoint', 'https://x/api'], quiet);
+    expect(seen[0]).toEqual(OVERPASS_ENDPOINTS);
+    expect(seen[1]).toEqual(['https://x/api']);
   });
 
   it('writes the dataset and a manifest whose sha256 matches the file', async () => {

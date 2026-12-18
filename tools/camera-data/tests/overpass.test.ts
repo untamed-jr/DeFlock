@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildQuery,
+  describeNetworkError,
   fetchOverpass,
   OVERPASS_ENDPOINT,
+  OVERPASS_ENDPOINTS,
   OverpassError,
   parseOverpassResponse,
   parseRetryAfter,
@@ -159,5 +161,91 @@ describe('fetchOverpass', () => {
     await expect(fetchOverpass('q', { post, sleep })).rejects.toThrow('HTTP 400');
     expect(calls).toHaveLength(1);
     expect(delays).toEqual([]);
+  });
+
+  it('rotates through the endpoints, one per attempt', async () => {
+    const { post, calls } = scripted([
+      new Error('connect ETIMEDOUT'),
+      { status: 200, body: '<html>maintenance</html>' },
+      { status: 504, body: '' },
+      { status: 200, body: okBody },
+    ]);
+    const { sleep } = noSleep();
+    const res = await fetchOverpass('q', {
+      post,
+      sleep,
+      endpoints: ['https://a/api', 'https://b/api', 'https://c/api'],
+      baseDelayMs: 1,
+    });
+    expect(res.elements).toHaveLength(1);
+    expect(calls.map((c) => c.url)).toEqual([
+      'https://a/api',
+      'https://b/api',
+      'https://c/api',
+      'https://a/api',
+    ]);
+  });
+
+  it('names the endpoint in retry reasons and in the final error', async () => {
+    const { post } = scripted([
+      { status: 503, body: '' },
+      { status: 502, body: '' },
+    ]);
+    const { sleep } = noSleep();
+    const onRetry = vi.fn();
+    await expect(
+      fetchOverpass('q', {
+        post,
+        sleep,
+        onRetry,
+        maxAttempts: 2,
+        endpoints: ['https://a.example/api', 'https://b.example/api'],
+      }),
+    ).rejects.toThrow('b.example');
+    expect(onRetry.mock.calls[0]?.[0].reason).toContain('a.example');
+  });
+
+  it('uses a single endpoint when one is given', async () => {
+    const { post, calls } = scripted([
+      { status: 504, body: '' },
+      { status: 200, body: okBody },
+    ]);
+    const { sleep } = noSleep();
+    await fetchOverpass('q', { post, sleep, endpoint: 'https://only/api', baseDelayMs: 1 });
+    expect(calls.map((c) => c.url)).toEqual(['https://only/api', 'https://only/api']);
+  });
+
+  it('defaults to the main instance first, then mirrors', () => {
+    expect(OVERPASS_ENDPOINTS[0]).toBe(OVERPASS_ENDPOINT);
+    expect(OVERPASS_ENDPOINTS.length).toBeGreaterThan(1);
+  });
+});
+
+describe('describeNetworkError', () => {
+  it('uses the message when there is one', () => {
+    expect(describeNetworkError(new Error('socket hang up'))).toBe('socket hang up');
+  });
+
+  it('explains an empty-message error from its code', () => {
+    const err = Object.assign(new Error(''), { code: 'ECONNREFUSED' });
+    expect(describeNetworkError(err)).toBe('ECONNREFUSED');
+  });
+
+  it('lists the causes of an AggregateError (IPv4 and IPv6 both failing)', () => {
+    const err = new AggregateError(
+      [
+        Object.assign(new Error('connect ETIMEDOUT 1.2.3.4:443'), { code: 'ETIMEDOUT' }),
+        Object.assign(new Error('connect ENETUNREACH ::1:443'), { code: 'ENETUNREACH' }),
+      ],
+      '',
+    );
+    expect(describeNetworkError(err)).toBe(
+      'connect ETIMEDOUT 1.2.3.4:443; connect ENETUNREACH ::1:443',
+    );
+  });
+
+  it('never returns an empty string', () => {
+    expect(describeNetworkError(new Error(''))).toBe('Error (no details)');
+    expect(describeNetworkError('')).toBe('unknown error');
   });
 });
