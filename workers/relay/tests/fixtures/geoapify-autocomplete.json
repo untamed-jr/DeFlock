@@ -1,0 +1,87 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "datasource": {
+          "sourcename": "openstreetmap",
+          "attribution": "© OpenStreetMap contributors",
+          "license": "Open Database License",
+          "url": "https://www.openstreetmap.org/copyright"
+        },
+        "name": "Blue Bottle Coffee",
+        "country": "United States",
+        "country_code": "us",
+        "state": "California",
+        "county": "San Francisco",
+        "city": "San Francisco",
+        "postcode": "94102",
+        "street": "Mint Plaza",
+        "housenumber": "66",
+        "lon": -122.4079073,
+        "lat": 37.7825483,
+        "state_code": "CA",
+        "result_type": "amenity",
+        "formatted": "Blue Bottle Coffee, 66 Mint Plaza, San Francisco, CA 94102, United States of America",
+        "address_line1": "Blue Bottle Coffee",
+        "address_line2": "66 Mint Plaza, San Francisco, CA 94102, United States of America",
+        "category": "catering.cafe",
+        "timezone": { "name": "America/Los_Angeles", "offset_STD": "-08:00" },
+        "rank": {
+          "importance": 0.31,
+          "popularity": 9.2,
+          "confidence": 1,
+          "match_type": "full_match"
+        },
+        "place_id": "51f6c4d5b5d99a5ec059d9b1e4a5a2e34240f00103f9017c5c7d0b00000000"
+      },
+      "geometry": { "type": "Point", "coordinates": [-122.4079073, 37.7825483] },
+      "bbox": [-122.4079573, 37.7824983, -122.4078573, 37.7825983]
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "country": "United States",
+        "country_code": "us",
+        "state": "California",
+        "city": "San Francisco",
+        "postcode": "94103",
+        "street": "Market Street",
+        "housenumber": "1355",
+        "lon": -122.4172394,
+        "lat": 37.7766432,
+        "result_type": "building",
+        "formatted": "1355 Market Street, San Francisco, CA 94103, United States of America",
+        "address_line1": "1355 Market Street",
+        "address_line2": "San Francisco, CA 94103, United States of America",
+        "place_id": "5181b53c2fb4a35ec05999d6c1e56be34240f00103f90130d1a50a00000000"
+      },
+      "geometry": { "type": "Point", "coordinates": [-122.4172394, 37.7766432] }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Oakland",
+        "country": "United States",
+        "country_code": "us",
+        "state": "California",
+        "county": "Alameda County",
+        "city": "Oakland",
+        "lon": -122.2713563,
+        "lat": 37.8044557,
+        "result_type": "city",
+        "formatted": "Oakland, CA, United States of America",
+        "address_line1": "Oakland",
+        "address_line2": "CA, United States of America",
+        "place_id": "51e40e9b2d5e915ec0598fe4c8ac6ee64240f00101f901ef5c020000000000"
+      },
+      "geometry": { "type": "Point", "coordinates": [-122.2713563, 37.8044557] },
+      "bbox": [-122.3558, 37.6325, -122.1144, 37.8854]
+    }
+  ],
+  "query": {
+    "text": "blue bottle",
+    "parsed": { "street": "blue bottle", "expected_type": "unknown" }
+  }
+}

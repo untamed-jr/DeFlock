@@ -1,12 +1,23 @@
 /**
- * Sightroute privacy relay. Forwards route and search requests from the app to a Valhalla/Pelias
- * upstream with the API key added, and with nothing that identifies the user: no client headers,
- * no IP, no cookies. Stores nothing and logs nothing (see wrangler.toml and README.md).
+ * Sightroute privacy relay. Forwards route and search requests from the app to the routing and
+ * search provider with the API key added, and with nothing that identifies the user: no client
+ * headers, no IP, no cookies. Stores nothing and logs nothing (see wrangler.toml and README.md).
+ *
+ * The app always speaks Valhalla (routes) and Pelias (search). With `PROVIDER = "geoapify"` the
+ * relay translates to and from Geoapify (`geoapify.ts`); with `"valhalla"` it passes requests
+ * through to a Valhalla/Pelias server.
  *
  * This is the Worker entry module: workerd treats every runtime export here as an entrypoint, so
  * export only the default handler (and types).
  */
 
+import {
+  geoapifyGeocodeToPelias,
+  geoapifyGeocodeUrl,
+  geoapifyRouteErrorCode,
+  geoapifyRouteToValhalla,
+  geoapifyRouteUrl,
+} from './geoapify';
 import { checkRateLimit } from './ratelimit';
 import {
   forwardGeocodeParams,
@@ -18,6 +29,7 @@ import {
 import {
   callUpstream,
   geocodeUrl,
+  provider,
   routeUrl,
   type GeocodeEndpoint,
   type UpstreamConfig,
@@ -94,9 +106,28 @@ function fromUpstream(result: UpstreamResult): Response {
   }
 }
 
+/** Applies `translate` to a successful upstream body; failures pass through unchanged. */
+function translated(
+  result: UpstreamResult,
+  translate: (body: string) => UpstreamResult,
+): UpstreamResult {
+  return result.kind === 'ok' ? translate(result.body) : result;
+}
+
 async function handleRoute(request: Request, env: Env): Promise<Response> {
   const body = sanitizeRouteBody(await readBodyText(request));
-  return fromUpstream(await callUpstream(routeUrl(env), JSON.stringify(body)));
+  switch (provider(env)) {
+    case 'geoapify': {
+      const { url } = geoapifyRouteUrl(env, body);
+      const id = typeof body.id === 'string' ? body.id : undefined;
+      const result = await callUpstream(url, undefined, geoapifyRouteErrorCode);
+      return fromUpstream(translated(result, (text) => geoapifyRouteToValhalla(text, id)));
+    }
+    case 'valhalla':
+      return fromUpstream(await callUpstream(routeUrl(env), JSON.stringify(body)));
+    default:
+      return errorResponse('upstream_unavailable', 502);
+  }
 }
 
 function geocoder(endpoint: GeocodeEndpoint): Route['handle'] {
@@ -104,7 +135,16 @@ function geocoder(endpoint: GeocodeEndpoint): Route['handle'] {
     const query = new URL(request.url).searchParams;
     const params =
       endpoint === 'reverse' ? reverseGeocodeParams(query) : forwardGeocodeParams(query);
-    return fromUpstream(await callUpstream(geocodeUrl(env, endpoint, params)));
+    switch (provider(env)) {
+      case 'geoapify': {
+        const result = await callUpstream(geoapifyGeocodeUrl(env, endpoint, params));
+        return fromUpstream(translated(result, geoapifyGeocodeToPelias));
+      }
+      case 'valhalla':
+        return fromUpstream(await callUpstream(geocodeUrl(env, endpoint, params)));
+      default:
+        return errorResponse('upstream_unavailable', 502);
+    }
   };
 }
 

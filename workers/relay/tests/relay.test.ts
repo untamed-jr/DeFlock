@@ -1,3 +1,9 @@
+/**
+ * The relay's shared behaviour (auth, rate limit, headers, input checks, failures), run against
+ * the `PROVIDER = "valhalla"` passthrough used for self-hosted Valhalla and Pelias. The default
+ * provider, Geoapify, is covered in geoapify.test.ts.
+ */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as entry from '../src/index';
 import worker, { type Env } from '../src/index';
@@ -18,7 +24,8 @@ function makeEnv(overrides: Partial<Env> = {}): Env & { RL: FakeLimiter } {
     })),
   };
   return {
-    UPSTREAM_BASE: 'https://api.stadiamaps.com',
+    PROVIDER: 'valhalla',
+    UPSTREAM_BASE: 'https://valhalla.example',
     UPSTREAM_API_KEY: KEY,
     APP_TOKEN: TOKEN,
     RL,
@@ -277,7 +284,7 @@ describe('geocoding', () => {
     );
     expect(res.status).toBe(200);
     const { url } = upstreamCall();
-    expect(url.origin + url.pathname).toBe('https://api.stadiamaps.com/geocoding/v1/autocomplete');
+    expect(url.origin + url.pathname).toBe('https://valhalla.example/geocoding/v1/autocomplete');
     expect(url.searchParams.get('text')).toBe('blue bottle');
     expect(url.searchParams.get('focus.point.lat')).toBe('37.77');
     expect(url.searchParams.get('focus.point.lon')).toBe('-122.42');
@@ -387,7 +394,7 @@ describe('route', () => {
     expect(await res.json()).toEqual(VALHALLA_OK);
 
     const { url, init } = upstreamCall();
-    expect(url.origin + url.pathname).toBe('https://api.stadiamaps.com/route/v1');
+    expect(url.origin + url.pathname).toBe('https://valhalla.example/route/v1');
     expect([...url.searchParams.entries()]).toEqual([['api_key', KEY]]);
     expect(init.method).toBe('POST');
     const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -514,9 +521,9 @@ describe('route', () => {
   it('honours a path prefix on UPSTREAM_BASE', async () => {
     await worker.fetch(
       req('/v1/route', { method: 'POST', body: JSON.stringify(ROUTE_BODY) }),
-      makeEnv({ UPSTREAM_BASE: 'https://maps.example/stadia/' }),
+      makeEnv({ UPSTREAM_BASE: 'https://maps.example/valhalla/' }),
     );
-    expect(upstreamCall().url.pathname).toBe('/stadia/route/v1');
+    expect(upstreamCall().url.pathname).toBe('/valhalla/route/v1');
   });
 
   it('rejects an oversized body with 413 (by bytes read, even without content-length)', async () => {
@@ -624,7 +631,7 @@ describe('upstream failures', () => {
 
   it('returns 502 on upstream 5xx without echoing the upstream body', async () => {
     fetchMock.mockResolvedValueOnce(
-      new Response(`boom at https://api.stadiamaps.com/route/v1?api_key=${KEY}`, { status: 503 }),
+      new Response(`boom at https://valhalla.example/route/v1?api_key=${KEY}`, { status: 503 }),
     );
     const res = await worker.fetch(req('/v1/search?text=x'), makeEnv());
     expect(res.status).toBe(502);

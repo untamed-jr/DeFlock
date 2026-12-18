@@ -36,8 +36,12 @@ head_sampling_rate = 0
 # --- Upstream -----------------------------------------------------------------------------------
 # Secrets (never in this file): UPSTREAM_API_KEY, APP_TOKEN. Set with `wrangler secret put`.
 [vars]
-UPSTREAM_BASE = "https://api.stadiamaps.com"
-# Optional overrides for self-hosted Valhalla and Pelias (see README.md):
+# "geoapify": translate to and from Geoapify's Routing and Geocoding APIs (the key goes in as
+# `apiKey`). "valhalla": pass requests through to a Valhalla/Pelias server, e.g. self-hosted.
+PROVIDER = "geoapify"
+UPSTREAM_BASE = "https://api.geoapify.com"
+# With PROVIDER = "valhalla" only: set UPSTREAM_BASE to the server, or point these at
+# self-hosted Valhalla and Pelias (see README.md):
 # ROUTE_URL = "https://valhalla.example.org/route"
 # GEOCODING_URL = "https://pelias.example.org/v1"
 
