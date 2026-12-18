@@ -1,18 +1,14 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert, type AlertButton } from 'react-native';
 import SettingsScreen from '../src/app/settings';
 import { formatUpdatedAgo } from '../src/components/CameraDataStatusRow';
 import { strings } from '../src/i18n';
 import { useCameraDataStatus } from '../src/state/cameraData';
-import { useSettings } from '../src/state/settings';
+import { usePlaces } from '../src/state/places';
+import { DEFAULT_SETTINGS, useSettings } from '../src/state/settings';
 
-// See onboarding.test.tsx: point the app's duplicate react at the root copy.
-jest.mock('react', () => jest.requireActual('../../../node_modules/react'));
-jest.mock('react/jsx-runtime', () => jest.requireActual('../../../node_modules/react/jsx-runtime'));
-jest.mock('react/jsx-dev-runtime', () =>
-  jest.requireActual('../../../node_modules/react/jsx-dev-runtime'),
-);
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
@@ -70,6 +66,46 @@ describe('settings screen', () => {
     expect(screen.getByText('Updated 2 days ago · 48,212 cameras')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: strings.cameraData.refresh }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('settings screen data actions', () => {
+  function pressConfirm(label: string) {
+    const alert = jest.mocked(Alert.alert);
+    const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[] | undefined;
+    const button = buttons?.find((b) => b.text === label);
+    if (!button?.onPress) throw new Error(`no ${label} button`);
+    button.onPress();
+  }
+
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  });
+
+  it('clears recent searches and favorites after confirming', async () => {
+    usePlaces.getState().addRecent({ id: 'a', name: 'A', label: 'A', lat: 1, lon: 1 });
+    usePlaces.getState().setHome({ id: 'h', name: 'H', label: 'H', lat: 1, lon: 1 });
+    await render(<SettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: s.clearPlaces }));
+    expect(usePlaces.getState().recents).toHaveLength(1);
+    await act(async () => pressConfirm(s.clearPlacesConfirm));
+    expect(usePlaces.getState().recents).toEqual([]);
+    expect(usePlaces.getState().home).toBeUndefined();
+  });
+
+  it('resets settings in one write without leaving onboarding done', async () => {
+    useSettings.getState().set({ units: 'metric', alertVoice: false, onboarded: true });
+    const seen: boolean[] = [];
+    const unsubscribe = useSettings.subscribe((state) => seen.push(state.onboarded));
+    await render(<SettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: s.resetSettings }));
+    await act(async () => pressConfirm(s.resetSettingsConfirm));
+    unsubscribe();
+
+    const { set: _set, resetAll: _reset, ...data } = useSettings.getState();
+    expect(data).toEqual({ ...DEFAULT_SETTINGS, onboarded: true });
+    expect(seen).toEqual([true]);
   });
 });
 

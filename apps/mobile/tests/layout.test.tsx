@@ -6,12 +6,6 @@ import RootLayout from '../src/app/_layout';
 import Onboarding from '../src/app/onboarding';
 import { SETTINGS_STORAGE_KEY, useSettings } from '../src/state/settings';
 
-// See onboarding.test.tsx: point the app's duplicate react at the root copy.
-jest.mock('react', () => jest.requireActual('../../../node_modules/react'));
-jest.mock('react/jsx-runtime', () => jest.requireActual('../../../node_modules/react/jsx-runtime'));
-jest.mock('react/jsx-dev-runtime', () =>
-  jest.requireActual('../../../node_modules/react/jsx-dev-runtime'),
-);
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
@@ -28,6 +22,10 @@ const routes = {
   onboarding: Onboarding,
   settings: () => <Text>settings</Text>,
   about: () => <Text>about</Text>,
+  // Screens other engineers add; the layout lists them in the onboarded group.
+  search: () => <Text>search</Text>,
+  route: () => <Text>route</Text>,
+  navigate: () => <Text>navigate</Text>,
 };
 
 describe('root layout', () => {
@@ -47,10 +45,13 @@ describe('root layout', () => {
     expect(screen.getByText('map home')).toBeTruthy();
   });
 
-  it('redirects deep links to onboarding until onboarded', async () => {
-    const router = await renderRouter(routes, { initialUrl: '/about' });
-    expect(router.getPathname()).toBe('/onboarding');
-  });
+  it.each(['/about', '/search', '/navigate'])(
+    'redirects a deep link to %s to onboarding until onboarded',
+    async (url) => {
+      const router = await renderRouter(routes, { initialUrl: url });
+      expect(router.getPathname()).toBe('/onboarding');
+    },
+  );
 
   it('lets an onboarded user open screens directly', async () => {
     await AsyncStorage.setItem(

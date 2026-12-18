@@ -13,6 +13,7 @@ import { useCameraDataStatus } from '../state/cameraData';
 import { usePlaces } from '../state/places';
 import {
   ALERT_DISTANCE_OPTIONS,
+  DEFAULT_SETTINGS,
   useSettings,
   type SettingsData,
   type ThemePreference,
@@ -57,12 +58,13 @@ export default function SettingsScreen() {
       {
         text: s.resetSettingsConfirm,
         style: 'destructive',
-        onPress: () => {
-          // Resetting settings must not send the user back through onboarding.
-          const store = useSettings.getState();
-          store.resetAll();
-          store.set({ onboarded: true });
-        },
+        // One write, so the onboarding guard never sees `onboarded: false`.
+        onPress: () =>
+          useSettings.getState().set({
+            ...DEFAULT_SETTINGS,
+            alertTypes: [...DEFAULT_SETTINGS.alertTypes],
+            onboarded: true,
+          }),
       },
     ]);
 

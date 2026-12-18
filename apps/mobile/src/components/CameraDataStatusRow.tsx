@@ -56,7 +56,7 @@ export function CameraDataStatusRow({
         <View style={[styles.titleRow, { gap: spacing.xs }]}>
           <Icon
             name={status === 'error' ? 'info' : 'check'}
-            color={status === 'error' ? colors.alert : colors.accentText}
+            color={status === 'error' ? colors.alertText : colors.accentText}
             size={20}
           />
           <Text style={[typography.body, { color: colors.text }]}>{c.title}</Text>

@@ -39,7 +39,7 @@ export function ListRow({
   testID,
 }: ListRowProps) {
   const { colors, spacing, typography } = useTheme();
-  const titleColor = destructive ? colors.alert : colors.text;
+  const titleColor = destructive ? colors.alertText : colors.text;
   const trailing =
     right ??
     (onPress && kind !== 'action' ? (

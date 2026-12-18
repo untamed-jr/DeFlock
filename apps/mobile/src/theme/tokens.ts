@@ -38,6 +38,8 @@ export interface ThemeColors {
   /** Text and icons on an `accent` fill. */
   onAccent: string;
   alert: string;
+  /** Alert color used as text on `background`/`surface` (tuned for WCAG AA contrast). */
+  alertText: string;
   /** Text and icons on an `alert` fill. */
   onAlert: string;
   /** Scrim behind sheets. */
@@ -56,6 +58,7 @@ const dark: ThemeColors = {
   accentText: '#34B892',
   onAccent: palette.white,
   alert: palette.alert,
+  alertText: '#FF7A7E',
   onAlert: palette.white,
   overlay: 'rgba(0, 0, 0, 0.6)',
   camera: cameraColors,
@@ -72,6 +75,7 @@ const light: ThemeColors = {
   accentText: '#17735D',
   onAccent: palette.white,
   alert: palette.alert,
+  alertText: '#C4252B',
   onAlert: palette.white,
   overlay: 'rgba(11, 15, 20, 0.4)',
   camera: cameraColors,

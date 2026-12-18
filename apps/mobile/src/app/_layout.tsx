@@ -58,8 +58,8 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: colors.background },
               }}
             >
-              {/* Until onboarding is done, every listed screen redirects to it. Screens added
-                  later (search, route, navigate) belong in the onboarded group too. */}
+              {/* Until onboarding is done, every screen below redirects to it. Protected only
+                  covers screens listed here, so every new route must be added to this group. */}
               <Stack.Protected guard={!onboarded}>
                 <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
               </Stack.Protected>
@@ -67,6 +67,9 @@ export default function RootLayout() {
                 <Stack.Screen name="index" />
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="about" />
+                <Stack.Screen name="search" />
+                <Stack.Screen name="route" />
+                <Stack.Screen name="navigate" />
               </Stack.Protected>
             </Stack>
           </BottomSheetModalProvider>

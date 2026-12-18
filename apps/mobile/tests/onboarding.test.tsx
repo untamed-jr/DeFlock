@@ -6,14 +6,6 @@ import Onboarding from '../src/app/onboarding';
 import { strings } from '../src/i18n';
 import { useSettings } from '../src/state/settings';
 
-// Workaround: apps/mobile/node_modules has react 19.3.0 while the renderer at the repo root
-// uses react 19.3.1, so components would see two Reacts ("Invalid hook call"). Point the
-// app's `react` at the root copy until the lockfile is deduped.
-jest.mock('react', () => jest.requireActual('../../../node_modules/react'));
-jest.mock('react/jsx-runtime', () => jest.requireActual('../../../node_modules/react/jsx-runtime'));
-jest.mock('react/jsx-dev-runtime', () =>
-  jest.requireActual('../../../node_modules/react/jsx-dev-runtime'),
-);
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
