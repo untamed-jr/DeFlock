@@ -45,6 +45,8 @@ What reaches the upstream, and nothing more:
 
 What never reaches the upstream: the client's IP address (`cf-connecting-ip`, `x-forwarded-for`, `x-real-ip`, `true-client-ip`), `user-agent`, `accept-language`, cookies, referer, Cloudflare's `cf-*` headers and the app token. The upstream sees a Cloudflare IP.
 
+> **To verify after the first deploy.** The tests check the request this code builds, not what Cloudflare's edge adds to a Worker's outbound request. Cloudflare's docs don't state what a non-Cloudflare upstream (such as Stadia) receives as `cf-connecting-ip` when the Worker sets nothing. Before launch, point `ROUTE_URL` at a header-echo endpoint once and confirm no client IP arrives. If one does, set the header to a fixed value in `src/upstream.ts` and update `docs/privacy-data-flows.md`.
+
 What the relay keeps: nothing.
 
 - Workers Logs, invocation logs, traces and Logpush are all off in `wrangler.toml`.

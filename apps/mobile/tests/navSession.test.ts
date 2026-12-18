@@ -226,15 +226,21 @@ describe('navigation session', () => {
     expect(t.session.getSnapshot().rerouteUnavailable).toBe(false);
   });
 
-  it('skips the reroute without camera data', async () => {
-    const t = setup({ config: { getIndex: () => null } });
+  it('still reroutes without camera data, marked as not camera-aware', async () => {
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(async () =>
+      planOf(eastRoute('rerouted', 1500, 0.003)),
+    );
+    const t = setup({ deps: { planRoutes }, config: { getIndex: () => null } });
     t.session.start();
     await flush();
     t.fix(fixAt(100, 300));
     t.fix(fixAt(110, 300));
     await flush();
-    expect(t.deps.planRoutes).not.toHaveBeenCalled();
-    expect(t.session.getSnapshot().rerouteUnavailable).toBe(true);
+    expect(planRoutes).toHaveBeenCalledTimes(1);
+    expect(planRoutes.mock.calls[0]?.[2]).toBeDefined();
+    expect(t.session.getSnapshot().route?.id).toBe('rerouted');
+    expect(t.session.getSnapshot().rerouteUnavailable).toBe(false);
+    expect(t.session.getSnapshot().rerouteDegraded).toBe(true);
   });
 
   it('arrives within 30 m of the destination: stops tracking and reports it once', async () => {

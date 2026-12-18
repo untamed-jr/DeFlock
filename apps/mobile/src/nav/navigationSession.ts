@@ -1,9 +1,9 @@
 import {
+  CameraIndex,
   createOffRouteDetector,
   haversineMeters,
   planRoutes as corePlanRoutes,
   snapToRoute,
-  type CameraIndex,
   type CameraType,
   type Fix,
   type LatLng,
@@ -57,7 +57,7 @@ export interface NavSnapshot {
   /** True while the latest fix was too inaccurate to use. */
   weakSignal: boolean;
   rerouting: boolean;
-  /** Off route and a reroute could not be made (offline, relay down, camera data missing). */
+  /** Off route and a reroute could not be made (offline, relay down). */
   rerouteUnavailable: boolean;
   /** The last reroute could not finish planning around cameras; the best route found is used. */
   rerouteDegraded: boolean;
@@ -175,12 +175,10 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
     if (now - lastRerouteAt < REROUTE_MIN_INTERVAL_MS) return;
     lastRerouteAt = now;
 
-    const index = config.getIndex();
-    if (!index) {
-      // Without camera data a route can't be scored; keep the one we have.
-      update({ rerouteUnavailable: true });
-      return;
-    }
+    // Without camera data the new route can't steer around cameras, but a driver who has left
+    // the route still needs one: plan with no cameras and flag it like an unfinished Privacy route.
+    const loaded = config.getIndex();
+    const index = loaded ?? new CameraIndex([]);
     const abort = new AbortController();
     rerouteAbort = abort;
     update({ rerouting: true });
@@ -209,7 +207,7 @@ export function createNavigationSession(config: NavConfig, deps: NavDeps): Navig
           progress: undefined,
           rerouting: false,
           rerouteUnavailable: false,
-          rerouteDegraded: planned.degraded === true,
+          rerouteDegraded: planned.degraded === true || loaded === null,
           offRoute: false,
         });
         config.onReroute?.(planned);

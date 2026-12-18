@@ -58,6 +58,17 @@ jobs:
           packager: npm
           token: ${{ secrets.EXPO_TOKEN }}
 
+      - name: Refuse a production build of an unreleased version
+        if: ${{ inputs.profile == 'production' }}
+        working-directory: .
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$version" = "0.0.0" ]; then
+            echo "::error::package.json is still 0.0.0. Merge the release-please PR (v0.1.0) first, then build from main."
+            exit 1
+          fi
+          echo "Building version $version"
+
       # Cloud builds read EXPO_PUBLIC_* values from the EAS environment that matches the
       # profile (set on expo.dev), not from this runner's environment.
       - name: Queue the build on EAS
@@ -121,6 +132,17 @@ jobs:
           pod --version || sudo gem install cocoapods
           fastlane --version || brew install fastlane
 
+      - name: Refuse a production build of an unreleased version
+        if: ${{ inputs.profile == 'production' }}
+        working-directory: .
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$version" = "0.0.0" ]; then
+            echo "::error::package.json is still 0.0.0. Merge the release-please PR (v0.1.0) first, then build from main."
+            exit 1
+          fi
+          echo "Building version $version"
+
       - name: Build with eas build --local
         env:
           PROFILE: ${{ inputs.profile }}
@@ -128,10 +150,13 @@ jobs:
           RELAY_TOKEN: ${{ secrets.EXPO_PUBLIC_RELAY_TOKEN }}
           EAS_LOCAL_BUILD_ARTIFACTS_DIR: ${{ runner.temp }}/eas-artifacts
         run: |
-          # Only export values that are set: app.config.ts falls back to its defaults when a
-          # variable is unset, but an empty string would override them.
-          if [ -n "$RELAY_URL" ]; then export EXPO_PUBLIC_RELAY_URL="$RELAY_URL"; fi
-          if [ -n "$RELAY_TOKEN" ]; then export EXPO_PUBLIC_RELAY_TOKEN="$RELAY_TOKEN"; fi
+          # The app has no default relay address: without one, search and routing are off.
+          # Fail here rather than ship a build that can't search or route.
+          if [ -z "$RELAY_URL" ] || [ -z "$RELAY_TOKEN" ]; then
+            echo "::error::Set the repository variable EXPO_PUBLIC_RELAY_URL and the secret EXPO_PUBLIC_RELAY_TOKEN (docs/owner-setup.md)."
+            exit 1
+          fi
+          export EXPO_PUBLIC_RELAY_URL="$RELAY_URL" EXPO_PUBLIC_RELAY_TOKEN="$RELAY_TOKEN"
           mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR"
           eas build --local --platform ios --profile "$PROFILE" --non-interactive \
             --output "$EAS_LOCAL_BUILD_ARTIFACTS_DIR/sightroute-ios-$PROFILE.ipa"

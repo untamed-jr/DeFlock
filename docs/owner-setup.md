@@ -183,8 +183,8 @@ per month if the app ever outgrows it
 2. Open **Workers & Pages** once. Cloudflare asks you to pick a `workers.dev` subdomain (for
    example `sightroute`). The relay is deployed under the name `sightroute-relay`, so its address
    will be `https://sightroute-relay.<your-subdomain>.workers.dev`. You'll need that address in
-   step 6. The app's built-in default address (`relay.sightroute.workers.dev`) is only a
-   placeholder and will not reach your relay, so always set `EXPO_PUBLIC_RELAY_URL`.
+   step 6. The app has no built-in relay address: a build without `EXPO_PUBLIC_RELAY_URL` has
+   no search or routing, and the build workflow refuses to make one.
 3. Create the API token: **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers"
    template → Use template**. Under Account Resources pick your account; under Zone Resources
    pick "All zones" (you have none, which is fine). **Continue to summary → Create Token**, and
