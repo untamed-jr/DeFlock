@@ -7,6 +7,8 @@ import { mapStrings } from '../i18n/map';
 import { useTheme } from '../theme/useTheme';
 
 const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
+/** Geoapify's free plan asks for this exact follow-link. */
+export const GEOAPIFY_URL = 'https://www.geoapify.com/';
 
 const shadow = {
   shadowColor: '#000000',
@@ -119,23 +121,66 @@ export function LocationBanner({ onEnable }: { onEnable: () => void }) {
   );
 }
 
-/** Required OSM attribution, readable on both map themes. */
-export function Attribution() {
+function CreditLink({
+  url,
+  label,
+  hint,
+  testID,
+}: {
+  url: string;
+  label: string;
+  hint: string;
+  testID: string;
+}) {
   const { colors, typography } = useTheme();
   return (
     <Pressable
-      onPress={() => Linking.openURL(OSM_COPYRIGHT_URL).catch(() => undefined)}
+      onPress={() => Linking.openURL(url).catch(() => undefined)}
       accessibilityRole="link"
-      accessibilityLabel={mapStrings.attribution}
-      accessibilityHint={mapStrings.attributionHint}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
       hitSlop={8}
-      testID="map-attribution"
+      testID={testID}
       style={[styles.attribution, { backgroundColor: colors.surface }]}
     >
       <Text style={[typography.caption, styles.attributionText, { color: colors.textSecondary }]}>
-        {mapStrings.attribution}
+        {label}
       </Text>
     </Pressable>
+  );
+}
+
+/** "Powered by Geoapify", linked, for screens that show its routes or search results. */
+export function PoweredByGeoapify() {
+  return (
+    <CreditLink
+      url={GEOAPIFY_URL}
+      label={mapStrings.poweredBy}
+      hint={mapStrings.poweredByHint}
+      testID="routing-attribution"
+    />
+  );
+}
+
+/**
+ * Required OSM attribution, readable on both map themes. With `routing`, also the Geoapify
+ * credit, for maps that show its routes or search results.
+ */
+export function Attribution({ routing = false }: { routing?: boolean }) {
+  const osm = (
+    <CreditLink
+      url={OSM_COPYRIGHT_URL}
+      label={mapStrings.attribution}
+      hint={mapStrings.attributionHint}
+      testID="map-attribution"
+    />
+  );
+  if (!routing) return osm;
+  return (
+    <View pointerEvents="box-none" style={styles.credits}>
+      {osm}
+      <PoweredByGeoapify />
+    </View>
   );
 }
 
@@ -182,5 +227,6 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
   attributionText: { fontSize: 11, lineHeight: 14 },
+  credits: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   drive: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
 });

@@ -14,6 +14,7 @@ const ABOUT_LINKS = {
   sourceCode: 'https://github.com/untamed-jr/sightroute',
   website: 'https://untamed-jr.github.io/sightroute/',
   osmCopyright: 'https://www.openstreetmap.org/copyright',
+  geoapify: 'https://www.geoapify.com/',
 } as const;
 
 function open(url: string) {
@@ -53,6 +54,7 @@ export default function AboutScreen() {
           <Text style={[typography.bodyStrong, { color: colors.text }]}>{a.osmAttribution}</Text>
           <Text style={[typography.body, { color: colors.textSecondary }]}>{a.osmBody}</Text>
           <Text style={[typography.caption, { color: colors.textSecondary }]}>{a.tiles}</Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>{a.routing}</Text>
         </View>
       </Card>
 
@@ -79,6 +81,13 @@ export default function AboutScreen() {
           kind="link"
           accessibilityHint={strings.common.opensInBrowser}
           onPress={() => open(ABOUT_LINKS.osmCopyright)}
+          divider
+        />
+        <ListRow
+          title={a.geoapify}
+          kind="link"
+          accessibilityHint={strings.common.opensInBrowser}
+          onPress={() => open(ABOUT_LINKS.geoapify)}
           divider
         />
         <ListRow

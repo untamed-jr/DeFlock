@@ -119,6 +119,7 @@ describe('route preview screen', () => {
     await render(<RoutePreviewScreen />);
     expect(screen.getByText(DEST.name)).toBeOnTheScreen();
     expect(screen.getByText(mapStrings.attribution)).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: mapStrings.poweredBy })).toBeOnTheScreen();
     expect(mockPlan).toHaveBeenLastCalledWith(DEST, true);
     expect(screen.getByRole('switch', { name: t.privacyRoute })).toBeChecked();
     expect(screen.getByText('Avoids 3 of 3 cameras · +5 min')).toBeOnTheScreen();

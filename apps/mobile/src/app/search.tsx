@@ -24,6 +24,7 @@ import { AdaptiveShell } from '../layout/AdaptiveShell';
 import { computeShellLayout } from '../layout/shellLayout';
 import { useLayoutMode } from '../layout/useLayoutMode';
 import { getSearchBias } from '../routing/location';
+import { PoweredByGeoapify } from '../map/overlays';
 import { SearchMap } from '../routing/SearchMap';
 import { PlaceRow } from '../components/PlaceRow';
 import { MIN_QUERY_LENGTH, usePlaceSearch } from '../routing/usePlaceSearch';
@@ -183,7 +184,13 @@ export default function SearchScreen() {
       </View>
     );
   } else if (results.length > 0) {
-    content = <Card flush>{placeRows(results, 'place', 'result')}</Card>;
+    content = (
+      <View style={{ gap: spacing.xs }}>
+        <Card flush>{placeRows(results, 'place', 'result')}</Card>
+        {/* Geoapify finds these places; its free plan asks for this credit beside them. */}
+        <PoweredByGeoapify />
+      </View>
+    );
   } else if (status === 'ready') {
     content = (
       <Text style={[typography.body, { color: colors.textSecondary, paddingTop: spacing.sm }]}>

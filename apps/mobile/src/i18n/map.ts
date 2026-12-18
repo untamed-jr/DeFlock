@@ -35,6 +35,9 @@ export const mapStrings = {
 
   attribution: '© OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap',
   attributionHint: 'Opens the OpenStreetMap copyright and license page',
+  /** Required by Geoapify's free plan wherever its routes or search results are shown. */
+  poweredBy: 'Powered by Geoapify',
+  poweredByHint: 'Opens Geoapify’s website. Geoapify plans the routes and finds places.',
 
   layersSheet: {
     title: 'Map layers',

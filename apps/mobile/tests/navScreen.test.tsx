@@ -159,6 +159,7 @@ describe('navigate screen', () => {
     expect(screen.getByTestId('trip-distance-left')).toHaveTextContent('0.6 mi');
     expect(screen.getByTestId('trip-time-left')).toHaveTextContent('2 min');
     expect(screen.getByText(mapStrings.attribution)).toBeOnTheScreen();
+    expect(screen.getByText(mapStrings.poweredBy)).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: navStrings.tripBar.endTripLabel }));
     expect(alert).toHaveBeenCalledTimes(1);

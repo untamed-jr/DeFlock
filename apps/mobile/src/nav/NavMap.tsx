@@ -210,7 +210,7 @@ export const NavMap = memo(function NavMap({
           },
         ]}
       >
-        <Attribution />
+        <Attribution routing />
       </View>
     </View>
   );

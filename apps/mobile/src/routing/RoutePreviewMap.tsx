@@ -150,7 +150,7 @@ export function RoutePreviewMap({
           },
         ]}
       >
-        <Attribution />
+        <Attribution routing />
       </View>
     </View>
   );

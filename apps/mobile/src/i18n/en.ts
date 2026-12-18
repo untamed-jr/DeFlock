@@ -137,6 +137,8 @@ export const en = {
       'Camera locations and map data come from OpenStreetMap and are available under the Open Database License (ODbL).',
     osmCopyright: 'OpenStreetMap copyright and license',
     tiles: 'Map tiles by OpenFreeMap',
+    routing: 'Routes and search: Powered by Geoapify, using OpenStreetMap data',
+    geoapify: 'Powered by Geoapify',
     privacyPolicy: 'Privacy policy',
     website: 'Website',
     websiteHint: 'Sightroute’s website, with support and ways to help',

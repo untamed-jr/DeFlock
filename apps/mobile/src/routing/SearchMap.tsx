@@ -36,7 +36,7 @@ export function SearchMap({ near }: { near?: LatLng }) {
           { left: spacing.sm, right: spacing.sm, bottom: insets.bottom + spacing.xs },
         ]}
       >
-        <Attribution />
+        <Attribution routing />
       </View>
     </View>
   );

@@ -37,4 +37,12 @@ describe('about screen', () => {
       'https://github.com/untamed-jr/sightroute',
     ]);
   });
+
+  it('credits Geoapify for routes and search, linking to its website', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await render(<AboutScreen />);
+    expect(screen.getByText(a.routing)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('link', { name: a.geoapify }));
+    expect(openURL).toHaveBeenLastCalledWith('https://www.geoapify.com/');
+  });
 });

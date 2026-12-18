@@ -99,6 +99,8 @@ describe('search screen', () => {
     expect(mockAutocomplete).toHaveBeenCalledTimes(1);
     expect(mockAutocomplete.mock.calls[0]![0]).toBe('blue ca');
     expect(mockAutocomplete.mock.calls[0]![1]).toEqual({ lat: 37.774929, lon: -122.419416 });
+    // Geoapify's free plan asks for its credit beside the results it finds.
+    expect(screen.getByRole('link', { name: mapStrings.poweredBy })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByText(CAFE.name));
     expect(usePlaces.getState().recents[0]).toEqual(CAFE);
@@ -174,5 +176,6 @@ describe('search screen layout', () => {
     const map = screen.getByTestId('adaptive-shell-map');
     expect(map).toContainElement(screen.getByTestId('search-map'));
     expect(map).toContainElement(screen.getByText(mapStrings.attribution));
+    expect(map).toContainElement(screen.getByText(mapStrings.poweredBy));
   });
 });
