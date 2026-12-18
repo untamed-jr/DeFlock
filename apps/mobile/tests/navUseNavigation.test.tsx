@@ -200,6 +200,30 @@ describe('useNavigation', () => {
     await unmount();
   });
 
+  it('reroutes with the original plan’s Privacy choice and camera types', async () => {
+    // Planned with Privacy route off and "also avoid speed & red-light cameras" on.
+    useSettings.getState().set({ avoidEnforcementCameras: true });
+    useTrip.getState().setPlanned({ ...planOf(eastRoute()), mode: 'fastest' }, false);
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(async () => planOf(eastRoute('next')));
+    const deps = makeDeps(planRoutes);
+    const { unmount } = await renderHook(() => useNavigation({ mode: 'route', index, deps }));
+    await settle();
+
+    // A setting changed after the plan was made doesn't change how this trip reroutes.
+    useSettings.getState().set({ avoidEnforcementCameras: false });
+    await deliver(fixAt(100, 300));
+    await deliver(fixAt(110, 300));
+    await settle();
+    expect(planRoutes).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      index,
+      expect.objectContaining({ privacy: false, avoidTypes: ['alpr', 'speed', 'red_light'] }),
+    );
+    expect(useTrip.getState().privacy).toBe(false);
+    await unmount();
+  });
+
   it('arrival stops tracking and clears the trip, keeping the destination for the sheet', async () => {
     const deps = makeDeps(jest.fn(async () => planOf(eastRoute('x'))));
     const { result, unmount } = await renderHook(() =>
