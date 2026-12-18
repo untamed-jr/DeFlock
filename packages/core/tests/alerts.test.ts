@@ -292,4 +292,110 @@ describe('createAlertEngine', () => {
     expect(kinds(events, 'a')).toEqual(['approach', 'reminder', 'passed']);
     expect(kinds(events, 'b')).toEqual(['approach', 'reminder', 'passed']);
   });
+
+  describe('isCandidate (route mode: only cameras on the route)', () => {
+    // The route is the northbound road. `on` is on it; `parallel` is on a street 200 m east.
+    const routeIndex = () =>
+      new CameraIndex([cam('on', 1500, {}, 0), cam('parallel', 600, {}, 200)]);
+    /** An engine whose candidate set the test can swap, as the app does on off-route and reroute. */
+    function filtered(index: CameraIndex, initial: string[] | null) {
+      let only: Set<string> | null = initial ? new Set(initial) : null;
+      const engine = createAlertEngine(index, {
+        types: ['alpr'],
+        isCandidate: (camera) => !only || only.has(camera.id),
+      });
+      return {
+        engine,
+        setOnly: (ids: string[] | null) => {
+          only = ids ? new Set(ids) : null;
+        },
+      };
+    }
+
+    it('on the route, a camera on a parallel street does not alert', () => {
+      const { engine } = filtered(routeIndex(), ['on']);
+      // Passes within 200 m of `parallel`, which is ahead and in range from about 140 m on.
+      const events = drive(engine, 0, 1000);
+      expect(kinds(events, 'parallel')).toEqual([]);
+      expect(kinds(events)).toEqual(['approach']);
+      expect(events[0]!.camera.id).toBe('on');
+    });
+
+    it('alerts at once for a suppressed camera when the driver leaves the route toward it', () => {
+      const { engine, setOnly } = filtered(routeIndex(), ['on']);
+      expect(drive(engine, 0, 400)).toEqual([]);
+      // Off the route, heading north-east for the camera 283 m away.
+      setOnly(null);
+      const events = engine.update(fix(400, { heading: 45 }));
+      expect(kinds(events)).toEqual(['approach']);
+      expect(events[0]!.camera.id).toBe('parallel');
+      expect(events[0]!.distanceMeters).toBeCloseTo(283, 0);
+      // And the rest of the pass is normal: a reminder, then passed.
+      const rest: AlertEvent[] = [];
+      for (let m = 20; m <= 400; m += 20) {
+        const along = m / Math.SQRT2;
+        rest.push(...engine.update(fix(400 + along, { heading: 45 }, along)));
+      }
+      expect(kinds(rest)).toEqual(['reminder', 'passed']);
+    });
+
+    it('alerts at the normal distance for a camera first met after leaving the route', () => {
+      const index = new CameraIndex([cam('side', 1200, {}, 150)]);
+      const { engine, setOnly } = filtered(index, []);
+      expect(drive(engine, 0, 300)).toEqual([]);
+      setOnly(null);
+      const events = drive(engine, 320, 900);
+      expect(kinds(events)).toEqual(['approach']);
+      expect(events[0]!.distanceMeters).toBeLessThanOrEqual(500);
+      expect(events[0]!.distanceMeters).toBeGreaterThan(480);
+    });
+
+    it('does not alert twice for an on-route camera when the driver goes off route and back', () => {
+      const index = new CameraIndex([cam('on', 800, {}, 0)]);
+      const { engine, setOnly } = filtered(index, ['on']);
+      expect(kinds(drive(engine, 0, 400))).toEqual(['approach']);
+      setOnly(null);
+      expect(drive(engine, 420, 500)).toEqual([]);
+      setOnly(['on']);
+      expect(kinds(drive(engine, 520, 1000))).toEqual(['reminder', 'passed']);
+    });
+
+    it('a reroute swaps the candidates without alerting again for cameras already alerted', () => {
+      const index = new CameraIndex([
+        cam('shared', 700, {}, 0),
+        cam('old-only', 720, {}, 5),
+        cam('new-only', 1300, {}, 0),
+      ]);
+      const { engine, setOnly } = filtered(index, ['shared', 'old-only']);
+      const before = drive(engine, 0, 400);
+      expect(kinds(before, 'shared')).toEqual(['approach']);
+      expect(kinds(before, 'old-only')).toEqual(['approach']);
+      // The new route keeps `shared`, drops `old-only` and adds `new-only`.
+      setOnly(['shared', 'new-only']);
+      const after = drive(engine, 420, 1600);
+      expect(kinds(after, 'shared')).toEqual(['reminder', 'passed']);
+      // Already announced, so it still finishes: the card needs its `passed`.
+      expect(kinds(after, 'old-only')).toEqual(['reminder', 'passed']);
+      expect(kinds(after, 'new-only')).toEqual(['approach', 'reminder', 'passed']);
+    });
+
+    it('re-arms normally: a camera on the new route alerts again on the next pass', () => {
+      const index = new CameraIndex([cam('shared', 500, {}, 0)]);
+      const { engine, setOnly } = filtered(index, ['shared']);
+      expect(kinds(drive(engine, 0, 700))).toEqual(['approach', 'reminder', 'passed']);
+      setOnly(['shared', 'other']);
+      // U-turn and back past it.
+      expect(kinds(drive(engine, 700, 0))).toEqual(['approach', 'reminder', 'passed']);
+    });
+
+    it('a camera that leaves the candidate set does not alert again until it is back in it', () => {
+      const index = new CameraIndex([cam('c', 500, {}, 0)]);
+      const { engine, setOnly } = filtered(index, ['c']);
+      expect(kinds(drive(engine, 0, 700))).toEqual(['approach', 'reminder', 'passed']);
+      setOnly([]);
+      expect(drive(engine, 700, 0)).toEqual([]);
+      setOnly(['c']);
+      expect(kinds(drive(engine, 0, 700))).toEqual(['approach', 'reminder', 'passed']);
+    });
+  });
 });

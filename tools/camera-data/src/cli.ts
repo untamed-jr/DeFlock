@@ -8,6 +8,7 @@ import {
   buildQuery,
   fetchOverpass,
   OVERPASS_ENDPOINT,
+  OVERPASS_ENDPOINTS,
   parseOverpassResponse,
   type FetchOverpassOptions,
   type OverpassResponse,
@@ -33,7 +34,7 @@ Builds the camera dataset (cameras.v1.json + manifest.json) from OpenStreetMap.
 Options:
   --out <dir>         Output directory (default: site/data)
   --fixture <file>    Read an Overpass JSON response from a file instead of the network
-  --endpoint <url>    Overpass interpreter URL (default: ${OVERPASS_ENDPOINT})
+  --endpoint <url>    Use only this Overpass interpreter (default: ${OVERPASS_ENDPOINT}, then mirrors)
   --min-count <n>     Fail without writing if fewer than n cameras are found (default: 0)
   --app-snapshot      Also write the files to apps/mobile/assets/data
                       (the dataset as ${APP_SNAPSHOT_FILE})
@@ -106,10 +107,10 @@ export async function run(argv: string[], deps: RunDeps = {}): Promise<RunResult
     response = parseOverpassResponse(JSON.parse(text));
   } else {
     const fetcher = deps.fetch ?? fetchOverpass;
-    const endpoint = values.endpoint ?? OVERPASS_ENDPOINT;
-    stdout(`Querying ${endpoint} …`);
+    const endpoints = values.endpoint ? [values.endpoint] : OVERPASS_ENDPOINTS;
+    stdout(`Querying Overpass (${endpoints.map((e) => new URL(e).host).join(', ')}) …`);
     response = await fetcher(buildQuery(), {
-      endpoint,
+      endpoints,
       onRetry: ({ attempt, delayMs, reason }) =>
         stderr(
           `Attempt ${attempt} failed (${reason}); retrying in ${Math.round(delayMs / 1000)} s`,

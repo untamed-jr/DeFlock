@@ -8,7 +8,11 @@ import { decodeDataset, type Camera, type CompactDataset } from '@sightroute/cor
 import { buildOutputs, formatReport, writeOutputs } from '../src/build';
 import { CliError, run } from '../src/cli';
 import { normalizeElements } from '../src/normalize';
-import type { OverpassResponse } from '../src/overpass';
+import {
+  OVERPASS_ENDPOINTS,
+  type FetchOverpassOptions,
+  type OverpassResponse,
+} from '../src/overpass';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/overpass-sample.json', import.meta.url));
 const NOW = () => new Date('2026-12-18T07:17:00.000Z');
@@ -19,6 +23,22 @@ const cams: Camera[] = [
 ];
 
 describe('buildOutputs', () => {
+  it('carries operator (or brand) through the operator table', () => {
+    const withOps: Camera[] = [
+      { id: 'a', lat: 1, lon: 2, type: 'alpr', operator: 'City PD', brand: 'Acme' },
+      { id: 'b', lat: 1, lon: 2, type: 'alpr', brand: 'Acme', directions: [90] },
+      { id: 'c', lat: 1, lon: 2, type: 'speed', operator: 'City PD' },
+    ];
+    const { dataset } = buildOutputs(withOps, { alpr: 2, speed: 1, red_light: 0 }, 't');
+    const parsed = JSON.parse(dataset.toString('utf8')) as CompactDataset;
+    expect(parsed.o).toEqual(['City PD', 'Acme']);
+    expect(decodeDataset(parsed).cameras.map((c) => c.operator)).toEqual([
+      'City PD',
+      'Acme',
+      'City PD',
+    ]);
+  });
+
   it('encodes with the core codec and describes the exact bytes in the manifest', () => {
     const { dataset, manifest } = buildOutputs(
       cams,
@@ -73,6 +93,19 @@ describe('writeOutputs and the CLI', () => {
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it('queries the main instance and mirrors by default, or only --endpoint when given', async () => {
+    const seen: Array<readonly string[] | undefined> = [];
+    const fetch = async (_q: string, opts: FetchOverpassOptions): Promise<OverpassResponse> => {
+      seen.push(opts.endpoint ? [opts.endpoint] : opts.endpoints);
+      return JSON.parse(await readFile(FIXTURE, 'utf8')) as OverpassResponse;
+    };
+    const quiet = { stdout: () => {}, stderr: () => {}, fetch, appSnapshotDir: join(dir, 'app') };
+    await run(['--out', join(dir, 'a'), '--min-count', '0'], quiet);
+    await run(['--out', join(dir, 'b'), '--min-count', '0', '--endpoint', 'https://x/api'], quiet);
+    expect(seen[0]).toEqual(OVERPASS_ENDPOINTS);
+    expect(seen[1]).toEqual(['https://x/api']);
   });
 
   it('writes the dataset and a manifest whose sha256 matches the file', async () => {

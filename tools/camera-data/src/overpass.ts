@@ -1,8 +1,19 @@
 import https from 'node:https';
 import { gunzipSync } from 'node:zlib';
 
-/** Public Overpass instance used by the nightly build. */
+/** Main public Overpass instance, tried first. */
 export const OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interpreter';
+
+/**
+ * Instances tried in turn, one per attempt, so one server's outage doesn't stop the nightly
+ * build. All serve the full planet; a mirror that answers with an error page or partial data
+ * fails the attempt (invalid JSON, error remark) or the CLI's `--min-count` floor.
+ */
+export const OVERPASS_ENDPOINTS: readonly string[] = [
+  OVERPASS_ENDPOINT,
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
 
 /** Identifies us to Overpass operators, as their usage policy asks. */
 export const USER_AGENT = 'Sightroute-data-builder (github.com/untamed-jr/DeFlock)';
@@ -152,10 +163,13 @@ export interface RetryInfo {
 }
 
 export interface FetchOverpassOptions {
+  /** Use only this instance. Overrides `endpoints`. */
   endpoint?: string;
+  /** Instances to rotate through, one per attempt. Default `OVERPASS_ENDPOINTS`. */
+  endpoints?: readonly string[];
   post?: HttpPost;
   sleep?: (ms: number) => Promise<void>;
-  /** Total attempts, including the first. Default 5. */
+  /** Total attempts, including the first. Default 6 (each endpoint twice). */
   maxAttempts?: number;
   /** First backoff delay; doubles each retry. Default 30 s. */
   baseDelayMs?: number;
@@ -170,6 +184,24 @@ const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+
+/**
+ * A readable reason for a network failure. Node's connection errors can have an empty
+ * message: an AggregateError when both IPv4 and IPv6 fail, or a bare error with only a `code`.
+ */
+export function describeNetworkError(err: unknown): string {
+  if (err instanceof AggregateError && err.errors.length > 0) {
+    return err.errors.map(describeNetworkError).join('; ');
+  }
+  if (err instanceof Error) {
+    if (err.message) return err.message;
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === 'string' && code) return code;
+    return `${err.name} (no details)`;
+  }
+  const text = String(err);
+  return text || 'unknown error';
+}
 
 /** Parses `Retry-After` (seconds or an HTTP date) into milliseconds. */
 export function parseRetryAfter(value: string | undefined, now: number = Date.now()): number {
@@ -188,10 +220,11 @@ export async function fetchOverpass(
   query: string,
   opts: FetchOverpassOptions = {},
 ): Promise<OverpassResponse> {
-  const endpoint = opts.endpoint ?? OVERPASS_ENDPOINT;
+  const endpoints = opts.endpoint ? [opts.endpoint] : (opts.endpoints ?? OVERPASS_ENDPOINTS);
+  if (endpoints.length === 0) throw new OverpassError('No Overpass endpoint given', false);
   const post = opts.post ?? httpsPost;
   const sleep = opts.sleep ?? defaultSleep;
-  const maxAttempts = opts.maxAttempts ?? 5;
+  const maxAttempts = opts.maxAttempts ?? 6;
   const baseDelayMs = opts.baseDelayMs ?? 30_000;
   const maxDelayMs = opts.maxDelayMs ?? 600_000;
   const requestTimeoutMs = opts.requestTimeoutMs ?? (QUERY_TIMEOUT_SECONDS + 120) * 1000;
@@ -207,6 +240,8 @@ export async function fetchOverpass(
   let lastError: OverpassError = new OverpassError('Overpass query was not attempted', false);
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let retryAfterMs = 0;
+    const endpoint = endpoints[(attempt - 1) % endpoints.length]!;
+    const host = new URL(endpoint).host;
     try {
       const res = await post(endpoint, body, headers, requestTimeoutMs);
       if (res.status === 200) {
@@ -214,23 +249,27 @@ export async function fetchOverpass(
         try {
           json = JSON.parse(res.body);
         } catch {
-          throw new OverpassError('Overpass returned invalid JSON', true);
+          throw new OverpassError(`${host} returned invalid JSON`, true);
         }
-        return parseOverpassResponse(json);
+        try {
+          return parseOverpassResponse(json);
+        } catch (err) {
+          if (err instanceof OverpassError) {
+            throw new OverpassError(`${host}: ${err.message}`, err.retryable);
+          }
+          throw err;
+        }
       }
       retryAfterMs = parseRetryAfter(res.retryAfter);
       throw new OverpassError(
-        `Overpass answered HTTP ${res.status}`,
+        `${host} answered HTTP ${res.status}`,
         RETRYABLE_STATUS.has(res.status),
       );
     } catch (err) {
       lastError =
         err instanceof OverpassError
           ? err
-          : new OverpassError(
-              `Overpass request failed: ${err instanceof Error ? err.message : String(err)}`,
-              true,
-            );
+          : new OverpassError(`${host} request failed: ${describeNetworkError(err)}`, true);
     }
     if (!lastError.retryable || attempt === maxAttempts) break;
     const backoff = baseDelayMs * 2 ** (attempt - 1);

@@ -53,7 +53,20 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Build camera dataset from OpenStreetMap
+        id: data
+        # Overpass is a free, often overloaded service. If every instance fails, the next
+        # step publishes the snapshot bundled with the app, so the site never goes down.
+        continue-on-error: true
         run: npm run build -w tools/camera-data -- --out site/data --min-count "$MIN_CAMERAS"
+      - name: Fall back to the app's bundled snapshot
+        if: steps.data.outcome == 'failure'
+        run: |
+          mkdir -p site/data
+          cp apps/mobile/assets/data/cameras.v1.camdata site/data/cameras.v1.json
+          cp apps/mobile/assets/data/manifest.json site/data/manifest.json
+          echo "::warning title=Camera data not refreshed::Overpass was unavailable; published the snapshot bundled with the app ($(jq -r .generatedAt site/data/manifest.json))."
+          # Same bytes the manifest describes, or nothing is published.
+          test "$(sha256sum site/data/cameras.v1.json | cut -d' ' -f1)" = "$(jq -r .sha256 site/data/manifest.json)"
       - name: Keep the dataset as an artifact
         uses: actions/upload-artifact@v7
         with:

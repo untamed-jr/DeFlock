@@ -7,14 +7,17 @@ package = JSON.parse(File.read(File.join(__dir__, '..', 'package.json')))
 # alone would still try to compile them there. Detect the SDK at `pod install` time (on the same
 # machine that builds) and only then define FOLD_POSTURE_HINGE_SDK. If detection fails, the flag
 # is left out and the module reports `unknown` posture.
-def fold_posture_ios_sdk_version
+# (A lambda, not a `def`: CocoaPods evaluates podspecs inside its own module, where a top-level
+# method defined here is not callable.)
+ios_sdk_version = lambda do
   version = `xcrun --sdk iphoneos --show-sdk-version 2>/dev/null`.strip
   version.empty? ? nil : Gem::Version.new(version)
 rescue StandardError
   nil
 end
 
-hinge_sdk = (sdk = fold_posture_ios_sdk_version) && sdk >= Gem::Version.new('27.1')
+sdk = ios_sdk_version.call
+hinge_sdk = !sdk.nil? && sdk >= Gem::Version.new('27.1')
 swift_conditions = hinge_sdk ? '$(inherited) FOLD_POSTURE_HINGE_SDK' : '$(inherited)'
 
 Pod::Spec.new do |s|
