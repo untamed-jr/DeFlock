@@ -68,8 +68,11 @@ Run these in Terminal from the repo folder.
 # 1. See which simulators you have. Look for iPhone 18 Pro Max, iPhone 18 Pro and iPhone Duo.
 xcrun simctl list devices available | grep -E "iPhone (18 Pro|Duo)"
 
-# 2. Build a release-mode app into a simulator (repeat per device name).
+# 2. Build a release-mode app into a simulator (repeat per device name). The relay values are
+#    baked in at build time, so export them first or route and search screens won't work.
 cd apps/mobile
+export EXPO_PUBLIC_RELAY_URL="https://relay.sightroute.workers.dev"   # your relay URL
+export EXPO_PUBLIC_RELAY_TOKEN="paste-the-app-token"                 # same as the relay's APP_TOKEN
 npx expo run:ios --configuration Release --device "iPhone 18 Pro Max"
 
 # 3. Make the status bar clean.
@@ -118,8 +121,10 @@ Manager** create:
   posture in the emulator's **Extended controls → Virtual sensors → Device Posture**.
 
 ```bash
-# Build and install a release build on the running emulator.
+# Build and install a release build on the running emulator (export the relay values first).
 cd apps/mobile
+export EXPO_PUBLIC_RELAY_URL="https://relay.sightroute.workers.dev"
+export EXPO_PUBLIC_RELAY_TOKEN="paste-the-app-token"
 npx expo run:android --variant release
 
 # Clean status bar (Android "demo mode").

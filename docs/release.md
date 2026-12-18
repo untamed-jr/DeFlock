@@ -22,18 +22,19 @@ public stores. 1.0.0 is not cut until the TestFlight phase is done.
 
 - `feat:` → minor bump while below 1.0 (`bump-minor-pre-major: true` in
   `release-please-config.json`).
-- `fix:` → patch bump.
-- `docs:`, `chore:`, `ci:`, `test:`, `refactor:` → no release on their own; they still appear in
-  the changelog if a release happens.
+- `fix:` → patch bump. `perf:` and `revert:` also count as releasable changes.
+- `docs:`, `chore:`, `ci:`, `test:`, `refactor:`, `style:`, `build:` → no release on their own,
+  and release-please's default changelog hides them.
 - `feat!:` or a `BREAKING CHANGE:` footer is a major bump after 1.0. Below 1.0, the config's
   `bump-minor-pre-major` turns it into a minor bump instead.
 
-Dependabot commits use the `chore(deps)` and `ci(deps)` prefixes so they never cut a release by
-themselves.
+Dependabot commits use the `chore(deps):` (npm) and `ci:` (GitHub Actions) prefixes, so they never
+cut a release by themselves.
 
 ## How a release happens
 
-1. Merge pull requests into `main`. Squash-merge, so each PR title is one Conventional Commit.
+1. Merge pull requests into `main` with **squash merge** (owner-setup step 3.7), so each PR title
+   becomes one Conventional Commit.
 2. The **Release Please** workflow (`.github/workflows/release-please.yml`) runs on every push to
    `main`. It opens or updates a pull request titled like `chore(main): release 0.2.0` that bumps
    `package.json`, `.release-please-manifest.json` and `CHANGELOG.md`.

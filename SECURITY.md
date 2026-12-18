@@ -15,15 +15,17 @@ security bug, and we treat it as one.
 3. Submit. Only you and the maintainers can see the report. GitHub explains the process in
    [Privately reporting a security vulnerability](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability).
 
-If the button is missing, private reporting may not be switched on yet. In that case, email the
-maintainer at the address on [the repository owner's GitHub profile](https://github.com/untamed-jr)
-with "Sightroute security" in the subject, and do not include exploit details until we reply.
+If the button is missing, private reporting may not be switched on yet. In that case, open a
+public issue that says only "Please enable private vulnerability reporting, I have a security
+report", with **no details**, and we'll reply with a private channel.
 
 ## What to expect
 
-- We acknowledge reports within **3 business days**.
-- We aim to confirm or rule out the issue within **10 business days**, and to ship a fix for
-  confirmed high-severity issues within **30 days**.
+Sightroute is maintained by a small team, so these are targets rather than guarantees:
+
+- Acknowledge a report within **3 business days**.
+- Confirm or rule out the issue within **10 business days**, and ship a fix for confirmed
+  high-severity issues within **30 days**.
 - We credit reporters in the advisory and release notes, unless you prefer not to be named.
 - Sightroute is a volunteer, donation-supported project, so there is no paid bug bounty.
 

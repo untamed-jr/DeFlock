@@ -91,11 +91,11 @@ the [versioned docs](https://docs.expo.dev/versions/v58.0.0/) rather than memory
 We use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). release-please
 reads them to choose the next version and write the changelog, so the type matters:
 
-| Type                                                                        | Use for                | Version effect while below 1.0 |
-| --------------------------------------------------------------------------- | ---------------------- | ------------------------------ |
-| `feat:`                                                                     | A user-visible feature | Minor: 0.1.0 → 0.2.0           |
-| `fix:`                                                                      | A bug fix              | Patch: 0.1.0 → 0.1.1           |
-| `docs:`, `test:`, `refactor:`, `chore:`, `ci:`, `build:`, `perf:`, `style:` | Everything else        | None on its own                |
+| Type                                                               | Use for                | Version effect while below 1.0 |
+| ------------------------------------------------------------------ | ---------------------- | ------------------------------ |
+| `feat:`                                                            | A user-visible feature | Minor: 0.1.0 → 0.2.0           |
+| `fix:`, `perf:`                                                    | A bug fix, a speed-up  | Patch: 0.1.0 → 0.1.1           |
+| `docs:`, `test:`, `refactor:`, `chore:`, `ci:`, `build:`, `style:` | Everything else        | None on its own                |
 
 Add a scope when it helps: `feat(core): …`, `fix(relay): …`, `docs(store): …`. Mark breaking
 changes with `!` (`feat!: …`) and a `BREAKING CHANGE:` footer. Pull requests are squash-merged,

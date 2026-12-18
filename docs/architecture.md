@@ -106,7 +106,7 @@ flowchart TD
   C -- no --> R["Recommend fastest"]
   C -- yes --> D["Add all hit cameras to<br/>exclude_locations, cumulative"]
   D --> E["Re-request and score"]
-  E --> F{"Round < 3 and<br/>still hits?"}
+  E --> F{"Fewer than 3 rounds<br/>and still hits?"}
   F -- yes --> D
   F -- no --> G["Pool every route seen.<br/>Drop any slower than<br/>max(fastest × 1.35, fastest + 15 min)"]
   G --> H["Recommend fewest avoid-type cameras,<br/>tie-break by duration"]

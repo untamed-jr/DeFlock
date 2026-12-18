@@ -115,6 +115,13 @@ write down exactly what D&B has on file.
    | `EXPO_PUBLIC_RELAY_URL`   | **Variable** (Variables tab) | 6         | `eas-build.yml` (iOS job) |
    | `RELEASE_PLEASE_TOKEN`    | Secret, optional             | 15        | `release-please.yml`      |
 
+7. **Squash merging.** Settings → General → Pull Requests: keep **Allow squash merging** on and
+   set its default message to **Pull request title**; turn off merge commits and rebase merging.
+   Each PR title then becomes one Conventional Commit on `main`, which release-please reads.
+8. **Labels used by the issue forms.** Issues → Labels → **New label** for `triage` and
+   `camera-data` (`bug`, `enhancement` already exist; Dependabot creates `dependencies`). Issue
+   forms silently skip labels that don't exist.
+
 ## 4. Cloudflare account and API token
 
 **Cost:** $0. The Workers Free plan includes 100,000 requests per day; Workers Paid starts at $5
@@ -179,8 +186,14 @@ Then deploy it: on GitHub, **Actions → relay-deploy → Run workflow**. (If yo
 secrets exist, `wrangler secret put` still works afterwards.) If the deploy log says it can't tell
 which account to use, add your Cloudflare account ID as a secret named `CLOUDFLARE_ACCOUNT_ID`.
 
-Check it: `curl https://relay.sightroute.workers.dev/v1/health` should print `{"ok":true}`. If
-your subdomain isn't `sightroute`, use the URL the deploy log prints.
+Check it (replace `YOUR_APP_TOKEN` with the token you just made):
+
+```bash
+curl -H "X-Sightroute-Client: YOUR_APP_TOKEN" https://relay.sightroute.workers.dev/v1/health
+```
+
+It should print `{"ok":true}`. If your subdomain isn't `sightroute`, use the URL the deploy log
+prints.
 
 Now record the two values the app needs:
 
@@ -224,7 +237,12 @@ run on GitHub's runners, so they don't use Expo build credits. **Time:** 30 minu
    expo.dev → your project → **Environment variables** → add `EXPO_PUBLIC_RELAY_URL` and
    `EXPO_PUBLIC_RELAY_TOKEN` for the **preview** and **production** environments, with visibility
    **Plain text** or **Sensitive**. Not "Secret": Expo says secrets "do not provide any additional
-   security for values that you end up embedding", and the app embeds these.
+   security for values that you end up embedding", and the app embeds these. Expo picks the
+   environment from the profile: store builds (our `production` profile) use **production**,
+   other builds (our `preview` profile) use **preview**
+   ([Expo: environment variable usage](https://docs.expo.dev/eas/environment-variables/usage/)).
+   Without these, builds fall back to the default relay URL and the token `dev`, and routing
+   won't work.
 
 ## 8. Apple Developer Program as an organization
 
@@ -308,8 +326,10 @@ npx eas-cli@latest credentials -p ios
 - Still in that menu: **App Store Connect: Manage your API Key → Set up your project to use an
   API Key for Expo Submit**, so CI can upload to TestFlight
   ([Expo: submit to the App Store](https://docs.expo.dev/submit/ios/)).
-- For `preview` (ad hoc) builds, register your iPhone Duo first: `npx eas-cli@latest device:create`
-  and open the link on the phone.
+- For `preview` (ad hoc) builds: register your iPhone Duo with `npx eas-cli@latest device:create`
+  and open the link on the phone. Then run `npx eas-cli@latest credentials -p ios` again, choose
+  the **preview** profile, and let EAS create the ad hoc provisioning profile that includes the
+  phone. Repeat this whenever you add a device.
 
 ```bash
 npx eas-cli@latest credentials -p android
@@ -317,10 +337,14 @@ npx eas-cli@latest credentials -p android
 
 - Choose **production** → let EAS **generate a new keystore**. EAS keeps it; never lose access to
   the Expo account, because Play requires the same upload key for every update.
-- Create a Google Cloud **service account** with access to your Play Console app and upload its
-  JSON key: **Google Service Account → Manage your Google Service Account Key for Play Store
-  Submissions** ([Expo: submit to Google Play](https://docs.expo.dev/submit/android/)). Expo says
-  the first submission "creates your app's first release on the internal testing track".
+- Create a Google Cloud **service account** that can release to your Play Console app, and
+  download its JSON key. Expo's step-by-step guide with screenshots:
+  [Creating a Google Service Account](https://expo.fyi/creating-google-service-account). Then, in
+  the same `credentials` menu, choose **Google Service Account → Manage your Google Service Account
+  Key for Play Store Submissions → Set up a Google Service Account Key for Play Store
+  Submissions** and give it the JSON file
+  ([Expo: submit to Google Play](https://docs.expo.dev/submit/android/)). Keep the JSON file
+  private and out of the repository.
 
 More: [Expo: app credentials](https://docs.expo.dev/app-signing/app-credentials/).
 
@@ -334,6 +358,13 @@ Android queue is low priority).
    from the build page on an emulator.
 3. Then `platform: all`, `profile: production`, **submit: on**.
    - Android: built on Expo's servers and submitted to the Play **internal testing** track.
+     **Until the app has been published once, Google only accepts draft releases** ("The app
+     stays in draft status in Play Console until you complete the store listing and setup
+     tasks"). Either ask the lead to set `"releaseStatus": "draft"` and `"track": "internal"`
+     under `submit.production.android` in `apps/mobile/eas.json` and then press **Start
+     rollout** on the draft in Play Console, or for this first build run with submit off,
+     download the `.aab` from the build page on expo.dev, and upload it yourself under
+     Internal testing → Create new release.
    - iOS: built on GitHub's Xcode 27.1 runner, attached to the run as an `.ipa`, and uploaded to
      TestFlight.
 
