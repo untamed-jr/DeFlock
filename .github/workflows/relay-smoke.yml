@@ -143,9 +143,37 @@ jobs:
           if call route POST /v1/route "$(route_body '[]')"; then check_route route; fi
 
           echo "== route with exclude_locations"
+          # Take two points that lie ON the first route (about 40% and 60% along its shape), so the
+          # Privacy route must differ from it if Geoapify honours the avoid list.
           exclude='[{"lat":37.7753,"lon":-122.4193},{"lat":37.765,"lon":-122.4196}]'
+          if [ -s "$work/route.json" ]; then
+            exclude="$(jq -r '.trip.legs[0].shape' "$work/route.json" | python3 -I -c '
+          import json, sys
+          s = sys.stdin.read().strip()
+          pts, i, lat, lon = [], 0, 0, 0
+          while i < len(s):
+              vals = []
+              for _ in range(2):
+                  shift = result = 0
+                  while True:
+                      b = ord(s[i]) - 63; i += 1
+                      result |= (b & 0x1F) << shift; shift += 5
+                      if b < 0x20: break
+                  vals.append(~(result >> 1) if result & 1 else result >> 1)
+              lat += vals[0]; lon += vals[1]
+              pts.append((lat / 1e6, lon / 1e6))
+          picks = [pts[int(len(pts) * f)] for f in (0.4, 0.6)]
+          print(json.dumps([{"lat": round(a, 5), "lon": round(b, 5)} for a, b in picks]))
+          ')" || fail "could not read points from the first route"
+          fi
           if call route_excluded POST /v1/route "$(route_body "$exclude")"; then
             check_route route_excluded
+            if [ "$(jq -r '.trip.legs[0].shape' "$work/route.json")" = \
+                 "$(jq -r '.trip.legs[0].shape' "$work/route_excluded.json")" ]; then
+              fail "route_excluded is identical to route: the avoid list had no effect"
+            else
+              echo "  avoided: the Privacy route differs from the normal route"
+            fi
           fi
 
           echo "== route with no road between the points"
