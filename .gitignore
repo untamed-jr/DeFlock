@@ -17,3 +17,6 @@ apps/mobile/android/
 *.keystore
 *.mobileprovision
 google-services*.json
+
+# Claude Code local state and agent worktrees
+.claude/
