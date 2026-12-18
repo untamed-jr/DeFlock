@@ -1,0 +1,66 @@
+name: Camera coverage by country
+
+# Manual only. Counts the cameras OpenStreetMap has for one country, with the same tags the nightly
+# camera-data build uses, to judge whether a country is ready to add. Public data only.
+on:
+  workflow_dispatch:
+    inputs:
+      country:
+        description: ISO 3166-1 alpha-2 country code, e.g. AM for Armenia
+        type: string
+        default: AM
+
+permissions:
+  contents: read
+
+jobs:
+  count:
+    name: Count cameras in OpenStreetMap
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Query Overpass
+        env:
+          COUNTRY: ${{ inputs.country }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$COUNTRY" =~ ^[A-Z]{2}$ ]]; then
+            echo "::error::country must be two capital letters, e.g. AM"
+            exit 1
+          fi
+          query="[out:json][timeout:600];
+          area[\"ISO3166-1\"=\"$COUNTRY\"][admin_level=2]->.c;
+          (
+            node[\"man_made\"=\"surveillance\"][\"surveillance:type\"=\"ALPR\"](area.c);
+            node[\"highway\"=\"speed_camera\"](area.c);
+            node[\"enforcement\"~\"^(maxspeed|traffic_signals)$\"](area.c);
+          )->.direct;
+          rel[\"enforcement\"~\"^(maxspeed|traffic_signals)$\"](area.c)->.rels;
+          node(r.rels:\"device\")->.devices;
+          (.direct; .devices; .rels;);
+          out body qt;"
+          for attempt in 1 2 3; do
+            if curl -sS --fail --max-time 900 -A 'Sightroute-coverage-check (github.com/untamed-jr/sightroute)' \
+              https://overpass-api.de/api/interpreter --data-urlencode "data=$query" -o osm.json; then
+              break
+            fi
+            echo "attempt $attempt failed; retrying in 60 s"
+            sleep 60
+          done
+          jq -r --arg c "$COUNTRY" '
+            .elements as $e
+            | ($e | map(select(.type == "node"))) as $nodes
+            | ($e | map(select(.type == "relation"))) as $rels
+            | ($rels | map(select(.tags.enforcement == "maxspeed")) | [.[].members[] | select(.role == "device") | .ref]) as $speedDev
+            | ($rels | map(select(.tags.enforcement == "traffic_signals")) | [.[].members[] | select(.role == "device") | .ref]) as $redDev
+            | ($nodes | map(select(.tags."surveillance:type" == "ALPR"))) as $alpr
+            | ($nodes | map(select(.tags.highway == "speed_camera" or .tags.enforcement == "maxspeed" or (.id as $i | $speedDev | index($i))))) as $speed
+            | ($nodes | map(select(.tags.enforcement == "traffic_signals" or (.id as $i | $redDev | index($i))))) as $red
+            | "OpenStreetMap data as of: \(.osm3s.timestamp_osm_base // "unknown")",
+              "Country: \($c)",
+              "ALPR (plate readers): \($alpr | length)",
+              "Speed cameras: \($speed | length) (with a direction: \($speed | map(select(.tags.direction or .tags["camera:direction"])) | length), with a speed limit: \($speed | map(select(.tags.maxspeed)) | length))",
+              "Red-light cameras: \($red | length)",
+              "Enforcement relations: \($rels | length)",
+              "Speed cameras in Yerevan area (if AM): \($speed | map(select(.lat > 40.08 and .lat < 40.25 and .lon > 44.40 and .lon < 44.62)) | length)"
+          ' osm.json | tee -a "$GITHUB_STEP_SUMMARY"
