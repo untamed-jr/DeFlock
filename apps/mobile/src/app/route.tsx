@@ -1,4 +1,4 @@
-import type { PlannedRoutes, ScoredRoute } from '@sightroute/core';
+import type { Place, PlannedRoutes, ScoredRoute } from '@sightroute/core';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -124,16 +124,15 @@ export default function RoutePreviewScreen() {
   // focused, so clearing the trip from a screen above this one never redirects that screen.
   useFocusEffect(
     useCallback(() => {
-      if (!destination) router.replace('/search');
+      if (!destination) goBack();
     }, [destination]),
   );
 
   if (!destination) return null;
-  return <RoutePreview />;
+  return <RoutePreview destination={destination} />;
 }
 
-function RoutePreview() {
-  const destination = useTrip((s) => s.destination)!;
+function RoutePreview({ destination }: { destination: Place }) {
   const { colors, radius, spacing, typography } = useTheme();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
@@ -201,7 +200,7 @@ function RoutePreview() {
             key={route.id}
             route={route}
             plan={data}
-            cameras={summaries.get(route.id) ?? EMPTY_SUMMARY}
+            cameras={index ? (summaries.get(route.id) ?? EMPTY_SUMMARY) : null}
             units={units}
             selected={route.id === selectedId}
             onPress={() => select(route.id)}

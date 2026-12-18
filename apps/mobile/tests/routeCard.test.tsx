@@ -129,6 +129,22 @@ describe('RouteCard', () => {
     expect(screen.getByText('No cameras')).toBeOnTheScreen();
   });
 
+  it('makes no camera claims when the camera data is unavailable', async () => {
+    await render(
+      <RouteCard
+        route={PRIVATE}
+        plan={{ ...PRIVACY_PLAN, avoidedCount: 0, unavoidableCount: 0, baselineCameraCount: 0 }}
+        cameras={null}
+        units="imperial"
+        selected
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('Camera data unavailable')).toBeOnTheScreen();
+    expect(screen.queryByText('Privacy route')).toBeNull();
+    expect(screen.queryByText(/No cameras/)).toBeNull();
+  });
+
   it('selects the route when pressed', async () => {
     const onPress = jest.fn();
     await render(

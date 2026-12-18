@@ -47,6 +47,7 @@ export const routingStrings = {
     fastest: 'Fastest',
     recommendedPrivacy: 'Privacy route',
     arrive: (clock: string) => `Arrive ${clock}`,
+    camerasUnknown: 'Camera data unavailable',
     cameras: (n: number) => (n === 0 ? 'No cameras' : `${n} ${n === 1 ? 'camera' : 'cameras'}`),
     avoids: (avoided: number, total: number, extraMinutes: number) =>
       `Avoids ${avoided} of ${total} ${total === 1 ? 'camera' : 'cameras'} · ${

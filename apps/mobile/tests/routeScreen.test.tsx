@@ -43,6 +43,12 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   };
 });
 
+jest.mock('../src/data/useCameraIndex', () => {
+  const { CameraIndex } = jest.requireActual<typeof import('@sightroute/core')>('@sightroute/core');
+  const state = { index: new CameraIndex([]), cameras: [], status: 'ready' };
+  return { useCameraIndex: () => state };
+});
+
 const mockPlan = jest.fn<(dest: Place | undefined, privacy: boolean) => PlannedRoutesState>();
 jest.mock('../src/routing/usePlannedRoutes', () => ({
   usePlannedRoutes: (dest: Place | undefined, privacy: boolean) => mockPlan(dest, privacy),
@@ -93,6 +99,7 @@ describe('route preview screen', () => {
     retry.mockReset();
     jest.mocked(router.push).mockClear();
     jest.mocked(router.replace).mockClear();
+    jest.mocked(router.back).mockClear();
   });
 
   it('shows the destination, defaults Privacy route to the setting and re-plans on toggle', async () => {
@@ -155,10 +162,11 @@ describe('route preview screen', () => {
     expect(retry).toHaveBeenCalledTimes(2);
   });
 
-  it('goes to search when opened without a destination', async () => {
+  it('goes back when opened without a destination', async () => {
     useTrip.getState().clear();
     mockPlan.mockImplementation(() => ({ loading: false, retry }));
     await render(<RoutePreviewScreen />);
-    expect(router.replace).toHaveBeenCalledWith('/search');
+    expect(router.back).toHaveBeenCalled();
+    expect(screen.queryByTestId('route-panel')).toBeNull();
   });
 });

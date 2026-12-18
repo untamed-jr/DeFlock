@@ -17,8 +17,11 @@ const t = routingStrings.route;
 export interface RouteCardProps {
   route: ScoredRoute;
   plan: PlannedRoutes;
-  /** Cameras of every alert type on this route (the planner counts only the avoided types). */
-  cameras: RouteCameraSummary;
+  /**
+   * Cameras of every alert type on this route (the planner counts only the avoided types).
+   * `null` when the camera data couldn't be loaded: the card then makes no camera claims.
+   */
+  cameras: RouteCameraSummary | null;
   units: Units;
   selected: boolean;
   onPress?: () => void;
@@ -36,18 +39,19 @@ export function formatClock(date: Date): string {
 export function routeCardCopy(
   route: ScoredRoute,
   plan: PlannedRoutes,
-  cameras: RouteCameraSummary,
+  cameras: RouteCameraSummary | null,
   units: Units,
   now: Date,
 ) {
   const fastest = fastestRoute(plan);
   const recommended = route.id === plan.recommendedId;
-  const privacyPick = plan.mode === 'privacy' && recommended;
+  // Without camera data the plan knows nothing about cameras, so it claims nothing about them.
+  const privacyPick = cameras !== null && plan.mode === 'privacy' && recommended;
   return {
     duration: formatDuration(route.durationSeconds),
     distance: formatDistance(route.distanceMeters, units),
     arrive: t.arrive(formatClock(new Date(now.getTime() + route.durationSeconds * 1000))),
-    cameras: t.cameras(cameras.count),
+    cameras: cameras ? t.cameras(cameras.count) : t.camerasUnknown,
     privacyBadge: privacyPick ? t.recommendedPrivacy : undefined,
     fastestBadge: fastest?.id === route.id ? t.fastest : undefined,
     avoids:
@@ -150,7 +154,7 @@ export function RouteCard({
             { backgroundColor: colors.surfaceRaised },
           ]}
         >
-          <TypeDots types={cameras.types} />
+          <TypeDots types={cameras?.types ?? []} />
           <Text style={[typography.caption, styles.strong, { color: colors.text }]}>
             {copy.cameras}
           </Text>
