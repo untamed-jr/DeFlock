@@ -83,17 +83,17 @@ describe('planRoutes', () => {
 
   it('stops after maxRounds and reports unavoidable', async () => {
     // Dense area: every route the provider finds passes a new camera.
-    const cams = [0, 1, 2, 3, 4].map((n) => camOn(`d${n}`, n * 100, 1000));
+    const cams = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => camOn(`d${n}`, n * 100, 1000));
     const index = new CameraIndex(cams);
     const provider = fakeProvider((_r, call) => [lane(`lane${call}`, call * 100, 600 + call * 10)]);
     const plan = await planRoutes(provider, req, index, { privacy: true, avoidTypes: ['alpr'] });
-    expect(provider.calls).toHaveLength(1 + 3);
+    expect(provider.calls).toHaveLength(1 + 6);
     expect(plan.unavoidableCount).toBeGreaterThan(0);
     expect(plan.unavoidableCount).toBe(1);
     expect(plan.avoidedCount).toBe(0);
     expect(plan.baselineCameraCount).toBe(1);
     expect(plan.routes.find((r) => r.id === plan.recommendedId)?.summary).toBe('lane0');
-    expect(provider.calls[3]?.excludeLocations).toHaveLength(3);
+    expect(provider.calls[6]?.excludeLocations).toHaveLength(6);
   });
 
   it('honors a custom maxRounds', async () => {

@@ -140,7 +140,7 @@ flowchart LR
    and downloads it only if there is one.
 3. While you drive, the app matches your position against the cameras on the phone and alerts you.
 4. For a Privacy route, the app asks the relay for routes, counts the plate readers within 25 m of
-   each (alerts on a route use 40 m), then asks again with those cameras excluded, up to three rounds, and recommends the
+   each (alerts on a route use 40 m), then asks again with those cameras excluded (at the point on the route beside each camera), up to six rounds, and recommends the
    route with the fewest cameras within the detour limit.
 
 More detail: [docs/architecture.md](docs/architecture.md).

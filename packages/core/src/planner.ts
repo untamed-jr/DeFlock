@@ -34,7 +34,11 @@ export interface PlanOptions {
   privacy: boolean;
   /** Camera types counted on each route and avoided in privacy mode. */
   avoidTypes: CameraType[];
-  /** Avoidance re-requests after the first request. Default 3. */
+  /**
+   * Avoidance re-requests after the first request. Default 6: the provider (Geoapify) returns one
+   * route per request, and in camera-dense cities each detour tends to meet one new camera, so the
+   * search needs several rounds to converge. Each round costs about 2 Geoapify credits.
+   */
   maxRounds?: number;
   /** Detour cap as a ratio of the fastest duration. Default 1.35. */
   detourRatio?: number;
@@ -89,7 +93,7 @@ export async function planRoutes(
   index: CameraIndex,
   opts: PlanOptions,
 ): Promise<PlannedRoutes> {
-  const maxRounds = Math.max(0, Math.floor(opts.maxRounds ?? 3));
+  const maxRounds = Math.max(0, Math.floor(opts.maxRounds ?? 6));
   const detourRatio = opts.detourRatio ?? 1.35;
   const detourSeconds = opts.detourSeconds ?? 900;
   const { signal, avoidTypes } = opts;

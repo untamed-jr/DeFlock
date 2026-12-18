@@ -130,7 +130,7 @@ flowchart TD
   C -- no --> R["Recommend fastest"]
   C -- yes --> D["Add all hit cameras to<br/>exclude_locations, cumulative"]
   D --> E["Re-request and score"]
-  E --> F{"Fewer than 3 rounds<br/>and still hits?"}
+  E --> F{"Fewer than 6 rounds<br/>and still hits?"}
   F -- yes --> D
   F -- no --> G["Pool every route seen.<br/>Drop any slower than<br/>max(fastest × 1.35, fastest + 15 min)"]
   G --> H["Recommend fewest avoid-type cameras,<br/>tie-break by duration"]
@@ -146,7 +146,7 @@ flowchart TD
   relay each response has a single route. A normal route preview therefore shows one route; a
   Privacy route compares the fastest route with the ones found while avoiding cameras. A
   self-hosted Valhalla (`PROVIDER = "valhalla"`) still returns alternates.
-- It stops after 3 rounds. In dense areas it returns the best route found with
+- It stops after 6 rounds. In dense areas it returns the best route found with
   `unavoidableCount > 0` instead of failing, and the route card says "N cameras can't be avoided
   on this trip".
 - If the avoidance rounds fail but the first request worked, the app offers the fastest route
