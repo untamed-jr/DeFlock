@@ -223,4 +223,73 @@ describe('createAlertEngine', () => {
     engine.reset();
     expect(kinds(engine.update(fix(10)))).toEqual(['approach']);
   });
+
+  it('alerts again when the driver turns off, goes around the block and then passes the camera', () => {
+    const engine = createAlertEngine(new CameraIndex([cam('c', 400, {}, 0)]), { types: ['alpr'] });
+    const events: AlertEvent[] = [];
+    for (let n = 0; n <= 200; n += 15) events.push(...engine.update(fix(n)));
+    // Right turn 200 m short of the camera, one block east, north, then west past the camera.
+    for (let e = 15; e <= 150; e += 15) events.push(...engine.update(fix(200, { heading: 90 }, e)));
+    for (let n = 215; n <= 400; n += 15) events.push(...engine.update(fix(n, {}, 150)));
+    const before = events.length;
+    for (let e = 135; e >= -150; e -= 15) {
+      events.push(...engine.update(fix(400, { heading: 270 }, e)));
+    }
+    expect(kinds(events.slice(0, before))).toEqual(['approach', 'passed']);
+    const second = events.slice(before);
+    expect(kinds(second)).toEqual(['approach', 'passed']);
+    // The second alert comes before the camera, not after it.
+    expect(second[0]!.distanceMeters).toBeGreaterThan(100);
+  });
+
+  it('recovers when two bad headings far out dismissed the alert', () => {
+    const engine = createAlertEngine(new CameraIndex([cam('c', 600, {}, 0)]), { types: ['alpr'] });
+    expect(kinds(engine.update(fix(120)))).toEqual(['approach']);
+    // A loop ramp or two junk headings: the camera reads as behind for two fixes.
+    expect(engine.update(fix(135, { heading: 180 }))).toEqual([]);
+    expect(kinds(engine.update(fix(150, { heading: 180 })))).toEqual(['passed']);
+    const rest = drive(engine, 165, 800, 15);
+    expect(kinds(rest)).toEqual(['approach', 'reminder', 'passed']);
+    expect(rest[0]!.distanceMeters).toBeGreaterThan(300);
+  });
+
+  it('does not alert again from junk headings while creeping away just past a camera', () => {
+    const engine = createAlertEngine(new CameraIndex([cam('c', 300, {}, 0)]), { types: ['alpr'] });
+    expect(kinds(drive(engine, 0, 340))).toEqual(['approach', 'reminder', 'passed']);
+    // Stop-and-go just past the camera: the position wanders and the heading reports point back.
+    const events = [
+      ...engine.update(fix(350, { speed: 2, heading: 180 })),
+      ...engine.update(fix(335, { speed: 2, heading: 170 })),
+      ...engine.update(fix(360, { speed: 2, heading: 200 })),
+      ...engine.update(fix(345, { speed: 2, heading: 180 })),
+      ...engine.update(fix(380, { speed: 2, heading: 190 })),
+    ];
+    expect(events).toEqual([]);
+  });
+
+  it('reports passed when a tracked camera is dropped after a gap in fixes', () => {
+    const engine = createAlertEngine(new CameraIndex([cam('c', 400, {}, 0)]), { types: ['alpr'] });
+    expect(kinds(engine.update(fix(0)))).toEqual(['approach']);
+    // A tunnel: the next usable fix is 1.6 km past the camera. The UI still has to be told.
+    expect(kinds(engine.update(fix(2000)))).toEqual(['passed']);
+    expect(engine.update(fix(2030))).toEqual([]);
+  });
+
+  it('alerts at highway speed with 1 Hz fixes, wherever the fixes happen to land', () => {
+    for (let phase = 0; phase < 35; phase += 5) {
+      const engine = createAlertEngine(new CameraIndex([cam('c', 2000)]), { types: ['alpr'] });
+      const events = drive(engine, phase, 2400, 35, { speed: 35 });
+      expect(kinds(events)).toEqual(['approach', 'reminder', 'passed']);
+      expect(events[0]!.distanceMeters).toBeGreaterThan(760);
+      expect(events[1]!.distanceMeters).toBeGreaterThan(110);
+    }
+  });
+
+  it('alerts once each for two cameras 15 m apart', () => {
+    const index = new CameraIndex([cam('a', 600), cam('b', 615, {}, -8)]);
+    const engine = createAlertEngine(index, { types: ['alpr'] });
+    const events = drive(engine, 0, 900, 15);
+    expect(kinds(events, 'a')).toEqual(['approach', 'reminder', 'passed']);
+    expect(kinds(events, 'b')).toEqual(['approach', 'reminder', 'passed']);
+  });
 });

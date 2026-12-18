@@ -90,4 +90,56 @@ describe('camerasOnRoute', () => {
     expect(one[0]?.shapeIndex).toBe(0);
     expect(camerasOnRoute([start, start, ...shape.slice(1)], idx)).toHaveLength(1);
   });
+
+  it('matches a 500 km route against 150k cameras quickly and finds every planted camera', () => {
+    let seed = 12345;
+    const rnd = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    // ~500 km of winding road (~13,500 points): 30 m steps with a 1.5 km straight every 200th.
+    const long: LatLng[] = [];
+    let p: LatLng = { lat: 31, lon: -100 };
+    let meters = 0;
+    for (let i = 0; meters < 500_000; i++) {
+      long.push(p);
+      const step = i % 200 === 0 ? 1500 : 30;
+      p = destinationPoint(p, 45 + 40 * Math.sin(i / 60), step);
+      meters += step;
+    }
+    const lats = long.map((q) => q.lat);
+    const lons = long.map((q) => q.lon);
+    const [minLat, maxLat] = [Math.min(...lats), Math.max(...lats)];
+    const [minLon, maxLon] = [Math.min(...lons), Math.max(...lons)];
+    const cams: Camera[] = Array.from({ length: 150_000 }, (_, i) => ({
+      id: `r${i}`,
+      lat: minLat + rnd() * (maxLat - minLat),
+      lon: minLon + rnd() * (maxLon - minLon),
+      type: 'alpr',
+    }));
+    // Planted cameras 10 m to the side of every 250th segment's midpoint.
+    const planted: string[] = [];
+    for (let i = 100; i < long.length - 1; i += 250) {
+      const a = long[i]!;
+      const b = long[i + 1]!;
+      const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
+      const side = destinationPoint(mid, 45 + 40 * Math.sin(i / 60) + 90, 10);
+      planted.push(`p${i}`);
+      cams.push({ id: `p${i}`, lat: side.lat, lon: side.lon, type: 'alpr' });
+    }
+    const idx = new CameraIndex(cams);
+    camerasOnRoute(long.slice(0, 500), idx); // warm up
+    const t0 = performance.now();
+    const hits = camerasOnRoute(long, idx);
+    const elapsed = performance.now() - t0;
+    const ids = new Set(hits.map((h) => h.camera.id));
+    for (const id of planted) expect(ids.has(id)).toBe(true);
+    for (let i = 1; i < hits.length; i++) {
+      expect(hits[i]!.distanceAlongMeters).toBeGreaterThanOrEqual(hits[i - 1]!.distanceAlongMeters);
+    }
+    // Typically ~20 ms; the bound is generous for slow CI machines.
+    expect(elapsed).toBeLessThan(1000);
+  });
 });

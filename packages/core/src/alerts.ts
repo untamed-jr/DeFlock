@@ -53,6 +53,12 @@ const MIN_HEADING_SPEED = 1;
  * accuracy radius is used when larger.
  */
 const MIN_HEADING_DISPLACEMENT_METERS = 10;
+/**
+ * A camera reported as passed alerts again when it is ahead once more and the driver is at least
+ * this much nearer to it than when it was reported (more when the fix is less accurate). That is a
+ * new approach: the driver turned off and came back, or the road looped. Jitter can't produce it.
+ */
+const REAPPROACH_METERS = 50;
 const HIGH_SPEED_MPS = 20;
 const HIGH_SPEED_DISTANCE_METERS = 800;
 
@@ -67,8 +73,11 @@ type Stage = 'approached' | 'reminded' | 'passed';
  *   alerts are raised.
  * - Only cameras ahead (within 60° of the heading) whose facing suits the travel direction alert.
  * - Each camera alerts once per pass: `approach`, then `reminder` at `reminderMeters`, then
- *   `passed` once it has been behind for 2 accepted fixes (also when the driver turns away from it, so the UI can dismiss
- *   the alert). It re-arms after the driver is `rearmMeters` past it.
+ *   `passed` once it has been behind for 2 accepted fixes (also when the driver turns away from
+ *   it or it drops out of range, so the UI can dismiss the alert). Until `reset()`, every
+ *   `approach` is followed by exactly one `passed`.
+ * - It re-arms after the driver is `rearmMeters` past it, or when the driver heads for it again
+ *   after it was reported passed from a distance (turned off and came back around).
  */
 export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions): AlertEngine {
   const types = new Set(opts.types);
@@ -80,7 +89,14 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
 
   const state = new Map<
     string,
-    { camera: Camera; stage: Stage; closest: number; behindFixes: number }
+    {
+      camera: Camera;
+      stage: Stage;
+      closest: number;
+      behindFixes: number;
+      /** Distance to the camera when it was reported as passed. */
+      passedAt: number;
+    }
   >();
   let heading: number | null = null;
   let anchor: { lat: number; lon: number } | null = null;
@@ -125,16 +141,26 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
       // Tracked cameras: reminders, passes, re-arming and forgetting.
       for (const [id, entry] of state) {
         const d = haversineMeters(fix, entry.camera);
+        entry.closest = Math.min(entry.closest, d);
         if (entry.stage === 'passed') {
           // Re-arm once clearly past: `rearmMeters` beyond both the camera and the closest
           // approach. The second condition stops a heading wobble far from the camera from
           // re-alerting it.
-          if (d > rearmMeters && d >= entry.closest + rearmMeters) state.delete(id);
+          const clear = d > rearmMeters && d >= entry.closest + rearmMeters;
+          // Or when it was dismissed from a distance (a turn, a loop ramp, bad headings) and the
+          // driver is now heading for it again. Without this the driver could go on to pass it
+          // with no alert at all.
+          const reapproach =
+            d <= entry.passedAt - Math.max(REAPPROACH_METERS, fix.accuracy) &&
+            offAhead(entry.camera) <= AHEAD_TOLERANCE_DEG;
+          if (clear || reapproach) state.delete(id);
           continue;
         }
-        entry.closest = Math.min(entry.closest, d);
         if (d > forgetMeters) {
+          // Out of range without being seen behind (a gap in fixes, such as a tunnel). Still
+          // report it, so the UI can dismiss the alert.
           state.delete(id);
+          events.push({ kind: 'passed', camera: entry.camera, distanceMeters: d });
           continue;
         }
         if (heading === null) continue;
@@ -142,6 +168,7 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
         entry.behindFixes = off > BEHIND_DEG ? entry.behindFixes + 1 : 0;
         if (entry.behindFixes >= BEHIND_FIXES) {
           entry.stage = 'passed';
+          entry.passedAt = d;
           events.push({ kind: 'passed', camera: entry.camera, distanceMeters: d });
         } else if (entry.behindFixes > 0) {
           continue;
@@ -167,6 +194,7 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
             stage: d <= reminderMeters ? 'reminded' : 'approached',
             closest: d,
             behindFixes: 0,
+            passedAt: 0,
           });
           events.push({ kind: 'approach', camera: cam, distanceMeters: d });
         }

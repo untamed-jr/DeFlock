@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinationPoint } from '../src/geo';
+import { destinationPoint, haversineMeters } from '../src/geo';
 import { CameraIndex } from '../src/spatial';
 import type { Camera } from '../src/types';
 
@@ -111,5 +111,37 @@ describe('CameraIndex', () => {
   it('accepts a custom cell size', () => {
     const idx = new CameraIndex([camAt('a', 0, 100)], 0.1);
     expect(idx.near(center, 150)).toHaveLength(1);
+  });
+
+  it('near() matches a brute-force scan at every US latitude and radius', () => {
+    // Longitude cells shrink with latitude (0.01° is ~1.0 km at 25°N, ~0.73 km at 49°N, ~0.36 km
+    // at 71°N), so the cell window has to widen. Checked against a linear scan.
+    let seed = 0x9e3779b9;
+    const rnd = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+    for (const lat0 of [25, 37, 48.95, 64, 71]) {
+      const cams: Camera[] = Array.from({ length: 3000 }, (_, i) => ({
+        id: `c${i}`,
+        lat: lat0 + rnd() * 0.08,
+        lon: -100.04 + rnd() * 0.08,
+        type: 'alpr',
+      }));
+      const idx = new CameraIndex(cams);
+      for (let q = 0; q < 100; q++) {
+        const p = { lat: lat0 + rnd() * 0.08, lon: -100.04 + rnd() * 0.08 };
+        const radius = [25, 150, 500, 800, 1200, 3000][q % 6]!;
+        const expected = cams.filter((c) => haversineMeters(p, c) <= radius).map((c) => c.id);
+        expect(
+          idx
+            .near(p, radius)
+            .map((c) => c.id)
+            .sort(),
+        ).toEqual(expected.sort());
+      }
+    }
   });
 });
