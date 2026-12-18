@@ -103,8 +103,15 @@ type Stage = 'approached' | 'reminded' | 'passed';
  *   after it was reported passed from a distance (turned off and came back around).
  * - `types` and `distanceMeters` may be functions, read on every fix: settings changed during a
  *   trip then take effect without losing what has already been announced.
+ * - `index` may be a function too, read on every fix: camera data refreshed during a trip is used
+ *   for new alerts, and a camera already announced is not announced again (camera ids are stable
+ *   across datasets). A tracked camera finishes its pass even if the new data no longer has it.
  */
-export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions): AlertEngine {
+export function createAlertEngine(
+  index: CameraIndex | (() => CameraIndex),
+  opts: AlertEngineOptions,
+): AlertEngine {
+  const readIndex = typeof index === 'function' ? index : () => index;
   const typesOption = opts.types;
   const readTypes = typeof typesOption === 'function' ? typesOption : () => typesOption;
   const distanceOption = opts.distanceMeters;
@@ -227,7 +234,7 @@ export function createAlertEngine(index: CameraIndex, opts: AlertEngineOptions):
             ? Math.max(baseDistance, HIGH_SPEED_ALERT_METERS)
             : baseDistance;
         const forgetMeters = Math.max(baseDistance, HIGH_SPEED_ALERT_METERS) + rearmMeters;
-        for (const cam of index.near(fix, alertDistance)) {
+        for (const cam of readIndex().near(fix, alertDistance)) {
           if (!types.includes(cam.type) || state.has(cam.id)) continue;
           if (offAhead(cam) > AHEAD_TOLERANCE_DEG) continue;
           if (!isRelevantToTravel(cam, heading)) continue;

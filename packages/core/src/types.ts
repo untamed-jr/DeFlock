@@ -61,6 +61,12 @@ export interface Route {
 
 export interface RouteRequest {
   origin: LatLng;
+  /**
+   * Direction of travel at the origin, degrees from north, when the driver is moving (a reroute).
+   * The route then starts the way the car is going instead of with a U-turn. Leave it out when
+   * unknown; values outside [0, 360) are ignored.
+   */
+  originHeading?: number;
   destination: LatLng;
   via?: LatLng[];
   excludeLocations?: LatLng[];

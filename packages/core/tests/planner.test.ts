@@ -142,6 +142,19 @@ describe('planRoutes', () => {
     expect(plan.avoidedCount + plan.unavoidableCount).toBe(plan.baselineCameraCount);
   });
 
+  it('keeps the origin heading on every request, avoidance rounds included', async () => {
+    const c1 = camOn('c1', 0, 1000);
+    const provider = fakeProvider((r) =>
+      excludes(r, c1) ? [lane('around', 300, 660)] : [lane('fast', 0, 600)],
+    );
+    await planRoutes(provider, { ...req, originHeading: 12 }, new CameraIndex([c1]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+    });
+    expect(provider.calls).toHaveLength(2);
+    expect(provider.calls.map((r) => r.originHeading)).toEqual([12, 12]);
+  });
+
   it('only counts and excludes the avoid types', async () => {
     const index = new CameraIndex([camOn('s1', 0, 500, 'speed'), camOn('a1', 0, 1500, 'alpr')]);
     const provider = fakeProvider(() => [lane('fast', 0, 600)]);

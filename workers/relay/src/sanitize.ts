@@ -135,23 +135,40 @@ function isObject(v: unknown): v is JsonObject {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** Valhalla request keys the relay forwards. Anything else (ids, device info, extras) is dropped. */
+/**
+ * Valhalla request keys the relay forwards as they are. Anything else (device info, extras) is
+ * dropped; `id` and `directions_options` are checked separately. `costing_options` and
+ * `date_time` are not forwarded: the app never sends them, and they would carry nested
+ * client data upstream unchecked.
+ */
 const ROUTE_KEYS = [
-  'id',
   'locations',
   'costing',
-  'costing_options',
   'exclude_locations',
   'exclude_polygons',
   'alternates',
   'units',
   'language',
   'directions_type',
-  'directions_options',
-  'date_time',
   'format',
   'shape_format',
 ] as const;
+
+/** A request id is echoed back by Valhalla; only a short label like the app's own passes. */
+const ROUTE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Narrative units Valhalla takes. */
+const DIRECTION_UNITS = new Set(['miles', 'kilometers']);
+/** A BCP 47 language tag such as `en-US`. */
+const LANGUAGE_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$/;
+
+/** Rebuilds `directions_options` from the keys the app sends: `units` and `language`. */
+function sanitizeDirectionsOptions(v: unknown): JsonObject | null {
+  if (!isObject(v)) return null;
+  const out: JsonObject = {};
+  if (typeof v.units === 'string' && DIRECTION_UNITS.has(v.units)) out.units = v.units;
+  if (typeof v.language === 'string' && LANGUAGE_TAG.test(v.language)) out.language = v.language;
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 /** Waypoint fields the relay forwards. Names, streets and other labels are dropped. */
 const WAYPOINT_KEYS = [
@@ -201,6 +218,9 @@ export function sanitizeRouteBody(text: string): JsonObject {
     const value = parsed[key];
     if (value !== undefined) out[key] = value;
   }
+  if (typeof parsed.id === 'string' && ROUTE_ID.test(parsed.id)) out.id = parsed.id;
+  const directions = sanitizeDirectionsOptions(parsed.directions_options);
+  if (directions) out.directions_options = directions;
   out.locations = locations.map(sanitizeWaypoint);
   if (Array.isArray(exclude)) out.exclude_locations = exclude.map(sanitizeWaypoint);
   return out;

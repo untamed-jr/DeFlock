@@ -19,6 +19,14 @@ describe('dataset codec', () => {
     expect(() => decodeDataset({ v: 2 } as never)).toThrow(TypeError);
   });
 
+  it('rejects a payload whose build time is not a string', () => {
+    // The app compares build times to pick the newer data, so a missing one can't be defaulted.
+    for (const t of [undefined, null, 1734480000, { at: 'now' }]) {
+      const data = { v: 1, t, c: [['a', 1, 2, 0]] } as unknown as CompactDataset;
+      expect(() => decodeDataset(data), JSON.stringify(t)).toThrow(TypeError);
+    }
+  });
+
   it('skips malformed rows', () => {
     const decoded = decodeDataset({ v: 1, t: 'x', c: [['a', 1, 2, 9 as 0]] });
     expect(decoded.cameras).toEqual([]);
