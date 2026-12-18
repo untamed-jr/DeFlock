@@ -1,4 +1,5 @@
-// Renders the app icons, splash and favicons from the SVG sources in brand/icon/.
+// Renders the app icons, splash and favicons from the SVG sources in brand/icon/,
+// and copies the logos the website uses into site/assets/.
 //
 //   node scripts/render-icons.mjs
 //
@@ -6,7 +7,7 @@
 // checks each result: the iOS icon must be opaque RGB with no alpha channel,
 // the Android foreground must keep the mark inside the 66/108 safe circle.
 import { Resvg } from '@resvg/resvg-js';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -173,4 +174,17 @@ for (const job of jobs) {
   for (const p of problems) process.stderr.write(`     ${job.source}: ${p}\n`);
   if (problems.length) failed = true;
 }
+// The website uses the vector logos directly.
+const siteSvgs = [
+  ['brand/logo-mark.svg', 'logo-mark.svg'],
+  ['brand/logo-mark-on-light.svg', 'logo-mark-on-light.svg'],
+  ['brand/logo-horizontal.svg', 'logo-horizontal.svg'],
+  ['brand/logo-horizontal-on-light.svg', 'logo-horizontal-on-light.svg'],
+  ['brand/icon/favicon.svg', 'favicon.svg'],
+];
+for (const [from, to] of siteSvgs) {
+  copyFileSync(join(root, from), site(to));
+  process.stdout.write(`copy ${from} -> ${relative(root, site(to))}\n`);
+}
+
 if (failed) process.exit(1);
