@@ -162,7 +162,8 @@ function parseTrip(trip: unknown, id: string): Route {
     }
     // Legs share their boundary point; drop the duplicate when concatenating.
     const offset = shape.length === 0 ? 0 : shape.length - 1;
-    shape.push(...(shape.length === 0 ? legShape : legShape.slice(1)));
+    // A loop, not push(...legShape): a long route has more points than a call can take arguments.
+    for (let i = shape.length === 0 ? 0 : 1; i < legShape.length; i++) shape.push(legShape[i]!);
     for (const m of leg.maneuvers) {
       if (!isObject(m)) throw new TypeError(INVALID);
       const maneuver: Maneuver = {

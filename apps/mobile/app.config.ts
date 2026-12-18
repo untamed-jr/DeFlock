@@ -2,7 +2,10 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 import { withInfoPlist, type ConfigPlugin } from 'expo/config-plugins';
 import rootPackage from '../../package.json';
 
-const RELAY_URL = process.env.EXPO_PUBLIC_RELAY_URL ?? 'https://relay.sightroute.workers.dev';
+// No default: the relay's hostname depends on the Cloudflare account it is deployed to, and a
+// guessed one would send searches and route endpoints to whoever owns that name. Without a URL
+// the app has no search or routing and says so; the map and alerts still work.
+const RELAY_URL = process.env.EXPO_PUBLIC_RELAY_URL ?? '';
 const DATA_BASE_URL =
   process.env.EXPO_PUBLIC_DATA_BASE_URL ?? 'https://untamed-jr.github.io/DeFlock/data';
 
