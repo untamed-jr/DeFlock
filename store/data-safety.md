@@ -43,12 +43,12 @@ Mark these two types as collected. Leave every other type unchecked.
 
 **Location → Precise location**
 
-| Question                            | Answer                                                                                                                                          |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Collected / shared                  | Collected: Yes. Shared: **No** (the relay and Stadia are service providers working on our instructions).                                        |
-| Is this data processed ephemerally? | **Yes**                                                                                                                                         |
-| Is collection required or optional? | **Optional**: only sent when the user asks for a route or taps the map to look up an address. The map, camera layer and alerts work without it. |
-| Why is it collected?                | **App functionality**                                                                                                                           |
+| Question                            | Answer                                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Collected / shared                  | Collected: Yes. Shared: **No** (the relay and Stadia are service providers working on our instructions).  |
+| Is this data processed ephemerally? | **Yes**                                                                                                   |
+| Is collection required or optional? | **Optional**: only sent when the user asks for a route. The map, camera layer and alerts work without it. |
+| Why is it collected?                | **App functionality**                                                                                     |
 
 **App activity → In-app search history** ("Information about what a user has searched for in
 your app")
@@ -63,11 +63,16 @@ your app")
 ### Not collected (why each other type is unchecked)
 
 - **Live GPS location used for alerts and guidance:** processed only on the device, so it is out
-  of scope.
+  of scope. This includes location updates the app receives in the background during a trip
+  (iOS `location` mode, Android location foreground service): they are never sent anywhere.
 - **Favorites, recent searches, settings:** stored only on the device.
 - **Device or other IDs, app info and performance (crash logs, diagnostics), app interactions,
   personal info, financial info, messages, photos, contacts, calendar, health, files, audio:**
   the app has no crash reporter, analytics or advertising ID, and never reads these.
+- **Permissions are not data collection.** The manifest declares fine and coarse location, the
+  location foreground service and `POST_NOTIFICATIONS` (asked once, at trip start on Android 13+,
+  so the trip notification is visible). Background location, microphone, overlay and storage
+  permissions are blocked in `app.config.ts`.
 - **IP address seen by OpenFreeMap and GitHub Pages:** these are ordinary web requests for
   public files (map tiles and the nationwide camera dataset). We receive nothing, and OpenFreeMap
   says its access logs hold "No IP addresses and no URLs". The privacy policy discloses both.

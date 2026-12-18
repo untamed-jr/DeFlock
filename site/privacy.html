@@ -136,13 +136,6 @@
                 </td>
               </tr>
               <tr>
-                <td data-label="What is sent">The coordinates of a point you tap on the map</td>
-                <td data-label="When">Only when you tap a point to see its address</td>
-                <td data-label="Who receives it">
-                  Our relay, then <strong>Stadia Maps</strong>, which looks up the address.
-                </td>
-              </tr>
-              <tr>
                 <td data-label="What is sent">
                   Requests for the map images (tiles) of the area on screen
                 </td>
@@ -155,10 +148,11 @@
               </tr>
               <tr>
                 <td data-label="What is sent">
-                  A request for the camera list. It is one nationwide file, the same for everyone,
-                  so it reveals nothing about where you are.
+                  A request for the camera list (first a small file that says whether there is a
+                  newer one). It is one nationwide file, the same for everyone, so it reveals
+                  nothing about where you are.
                 </td>
-                <td data-label="When">On first launch and when the app checks for updates</td>
+                <td data-label="When">When the app starts, and when you tap Refresh in Settings</td>
                 <td data-label="Who receives it">
                   <strong>GitHub Pages</strong>, directly. It sees your IP address.
                 </td>
@@ -197,11 +191,16 @@
             <strong>Your location.</strong> Sightroute asks for location access &ldquo;While Using
             the App&rdquo; only, never &ldquo;Always&rdquo;. It is used on the phone to show where
             you are, check for nearby cameras and guide you. Location is used in the background only
-            during a drive or navigation session you start, and your phone shows that it is in use.
+            during a drive or navigation session you start (so alerts and guidance keep working with
+            the screen off), and your phone shows that it is in use: iOS shows its location
+            indicator and Android shows a notification. The app never asks for background
+            (&ldquo;always&rdquo;) location, and it does not ask for the microphone.
           </li>
           <li>
-            <strong>Alerts.</strong> Camera checks, alert sounds, voice prompts and notifications
-            are all produced on your phone.
+            <strong>Alerts.</strong> Camera checks, alert chimes, voice prompts and vibrations are
+            all produced on your phone. The app sends no push notifications. On Android 13 and later
+            it asks once, when you start a trip, for permission to show the ongoing notification
+            that tells you location is in use.
           </li>
           <li>
             <strong>Settings, Home, Work and recent searches.</strong> Saved on your phone only. You
@@ -294,9 +293,9 @@
             phone&rsquo;s settings. Sightroute still works as a map and route planner without it.
           </li>
           <li>
-            <strong>Search and routing.</strong> If you don&rsquo;t search, plan routes or tap a
-            point to see its address, nothing goes through our relay to Stadia Maps. Alerts still
-            work while you drive. The map still loads tiles from OpenFreeMap for the area on screen.
+            <strong>Search and routing.</strong> If you don&rsquo;t search or plan routes, nothing
+            goes through our relay to Stadia Maps. Alerts still work while you drive. The map still
+            loads tiles from OpenFreeMap for the area on screen.
           </li>
           <li>
             <strong>Saved data.</strong> Clear recent searches and favorites in Settings, or

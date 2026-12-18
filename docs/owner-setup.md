@@ -7,45 +7,83 @@ long it takes** (your time, then any waiting).
 Facts and prices were checked against the linked official pages on 2026-12-18. Prices and rules
 change, so glance at the linked page before paying for anything.
 
-> **Start steps 1 and 2 today.** The D-U-N-S number and Apple's organization check involve
-> waiting on other companies, and they hold up TestFlight. Everything else can happen while you
-> wait.
+## Where things stand (2026-12-18)
 
-## Already done
+Done:
 
-- ✅ **Change the repo default branch to `main`.** Done by the owner (Settings → General →
-  Default branch).
-- ✅ **Automatically delete head branches** after a pull request is merged. Done by the owner
-  (Settings → General → Pull Requests).
+- ✅ **Apple Developer Program (organization).** Enrollment is accepted and active. That also
+  covers the website, domain email and D-U-N-S requirements (steps 1, 2 and 8) as far as Apple
+  is concerned.
+- ✅ **App ID registered.** The identifier `app.sightroute` exists in Certificates, Identifiers &
+  Profiles.
+- ✅ **App record created** in App Store Connect (step 10, iOS half).
+- ✅ **GitHub Pages enabled** (step 3.2). The site is live at `https://untamed-jr.github.io/DeFlock/`
+  and the privacy page at `https://untamed-jr.github.io/DeFlock/privacy.html`.
+- ✅ **Default branch is `main`**, and **head branches are deleted automatically** after a pull
+  request is merged (step 3.1).
+- ✅ **Google Play Console organization account created.**
+
+Waiting on someone else:
+
+- ⏳ **Google Play identity verification is pending.** Until Google finishes it, you can't
+  create the Play app record (step 10, Play half) or use the testing tracks (step 14). Nothing to
+  do but wait; check the Play Console for emails or requests for documents.
+
+Not started: the rest of step 3 (3.3 to 3.8), Cloudflare (4), Stadia (5), the relay (6), Expo
+(7), credentials (11), builds (12) and testing (13, 14).
+
+### What to do next, in order
+
+1. **Rest of step 3**: workflow permissions, private vulnerability reporting, About box,
+   squash merging, labels. Add the Actions secrets as you get them.
+2. **Step 5, first part: email Stadia now**, before you build anything else, because their answer
+   can take days. The store privacy answers depend on it.
+3. **Step 4**: Cloudflare account and API token.
+4. **Step 6**: relay secrets and deploy. This gives you `EXPO_PUBLIC_RELAY_URL` and
+   `EXPO_PUBLIC_RELAY_TOKEN`.
+5. **Step 7**: Expo account, project and token, plus the relay values on expo.dev.
+6. **Rest of step 10**: copy the **Apple ID** number from App Store Connect → App Information
+   and send it to the lead, so it goes into `apps/mobile/eas.json` (`submit.production.ios.ascAppId`).
+   Fill in the App Store listing and App Privacy from `store/`. If Play verification has finished,
+   create the Play app record too.
+7. **Step 11**: signing credentials and submission keys (needs the Expo account and the Apple
+   Account).
+8. **Step 12**: first builds. Start with Android `preview`, then `production` with submit.
+9. **Step 13**: TestFlight. This is the first thing testers can use.
+10. **Step 14**: Play testing tracks, once Google has verified you.
+11. **Steps 15 and 16** are optional and can happen any time.
 
 ## Summary
 
-| #   | Step                                               | Cost                             | Your time | Waiting                                       |
-| --- | -------------------------------------------------- | -------------------------------- | --------- | --------------------------------------------- |
-| 0   | ✅ Change the repo default branch to `main` (done) | $0                               | done      | —                                             |
-| 1   | Check the website and domain-email requirement     | $0, or a domain                  | 15 min    | —                                             |
-| 2   | Get a D-U-N-S number for the LLC                   | $0                               | 15 min    | up to 5 business days, then up to 2 for Apple |
-| 3   | GitHub repository settings                         | $0                               | 20 min    | —                                             |
-| 4   | Cloudflare account and API token                   | $0 (Workers Free)                | 15 min    | —                                             |
-| 5   | Stadia Maps account and questions                  | $0 to start; $20/month if needed | 15 min    | Stadia's reply                                |
-| 6   | Set the relay's secrets and deploy it              | $0                               | 15 min    | —                                             |
-| 7   | Expo account, project and token                    | $0 (Free plan)                   | 30 min    | —                                             |
-| 8   | Apple Developer Program (organization)             | $99/year                         | 30 min    | Apple's verification, often days              |
-| 9   | Google Play Console (organization)                 | $25 once                         | 30 min    | verification, up to several days              |
-| 10  | Create the app records in both stores              | $0                               | 30 min    | —                                             |
-| 11  | Signing credentials and submission keys            | $0                               | 45 min    | —                                             |
-| 12  | First builds                                       | $0                               | 15 min    | about 30–90 min of build time                 |
-| 13  | TestFlight: internal, then a public link           | $0                               | 30 min    | Beta App Review, often about a day            |
-| 14  | Play: internal, then closed testing                | $0                               | 30 min    | Play review for closed testing                |
-| 15  | Optional: token so CI runs on release PRs          | $0                               | 10 min    | —                                             |
-| 16  | Connect your Mac to a Claude Code session          | $0                               | 10 min    | —                                             |
+| #   | Step                                           | Status                   | Cost                             | Your time | Waiting                                   |
+| --- | ---------------------------------------------- | ------------------------ | -------------------------------- | --------- | ----------------------------------------- |
+| 0   | Change the repo default branch to `main`       | ✅ done                  | $0                               | done      | n/a                                       |
+| 1   | Check the website and domain-email requirement | ✅ done for Apple        | $0, or a domain                  | 15 min    | n/a                                       |
+| 2   | Get a D-U-N-S number for the LLC               | ✅ done for Apple        | $0                               | 15 min    | n/a                                       |
+| 3   | GitHub repository settings                     | partly: 3.1 and 3.2 done | $0                               | 20 min    | n/a                                       |
+| 4   | Cloudflare account and API token               | to do                    | $0 (Workers Free)                | 15 min    | n/a                                       |
+| 5   | Stadia Maps account and questions              | to do                    | $0 to start; $20/month if needed | 15 min    | Stadia's reply                            |
+| 6   | Set the relay's secrets and deploy it          | to do                    | $0                               | 15 min    | n/a                                       |
+| 7   | Expo account, project and token                | to do                    | $0 (Free plan)                   | 30 min    | n/a                                       |
+| 8   | Apple Developer Program (organization)         | ✅ done                  | $99/year                         | done      | n/a                                       |
+| 9   | Google Play Console (organization)             | account made, verifying  | $25 once                         | done      | Google's verification, up to several days |
+| 10  | Create the app records in both stores          | Apple done; Play blocked | $0                               | 30 min    | Play record waits for verification        |
+| 11  | Signing credentials and submission keys        | to do (after 7)          | $0                               | 45 min    | n/a                                       |
+| 12  | First builds                                   | to do                    | $0                               | 15 min    | about 30–90 min of build time             |
+| 13  | TestFlight: internal, then a public link       | to do                    | $0                               | 30 min    | Beta App Review, often about a day        |
+| 14  | Play: internal, then closed testing            | blocked on 9             | $0                               | 30 min    | Play review for closed testing            |
+| 15  | Optional: token so CI runs on release PRs      | optional                 | $0                               | 10 min    | n/a                                       |
+| 16  | Connect your Mac to a Claude Code session      | optional                 | $0                               | 10 min    | n/a                                       |
 
 Running costs at launch: Apple $99/year, Google $25 once, Stadia $0 or $20/month. Everything
 else starts free.
 
 ---
 
-## 1. Check the website and domain-email requirement (do this first)
+## 1. Check the website and domain-email requirement
+
+> ✅ **Done for Apple** (enrollment is active). Google Play asks for the same organization
+> website, so keep it up.
 
 **Cost:** $0 if the LLC already has a website and email on its own domain; otherwise a domain
 name (your registrar's price) and a simple one-page site. **Time:** 15 minutes to check.
@@ -70,6 +108,8 @@ Google Play's organization form also asks for an organization website
 ([Google: organization accounts](https://support.google.com/googleplay/android-developer/answer/13628312)).
 
 ## 2. Get a free D-U-N-S number for the LLC
+
+> ✅ **Done for Apple.** The same number is used for Google Play (below).
 
 **Cost:** $0 (Apple's route is free; ignore third parties that charge). **Time:** 15 minutes,
 then up to 5 business days for Dun & Bradstreet and up to 2 more for Apple to receive it.
@@ -96,9 +136,9 @@ write down exactly what D&B has on file.
 1. ✅ **Default branch → `main`.** Done. (Settings → General → Default branch.) Also done:
    Settings → General → Pull Requests → **Automatically delete head branches**, so merged
    branches clean themselves up.
-2. **Pages from GitHub Actions.** Settings → Pages → Build and deployment → Source → **GitHub
+2. ✅ **Pages from GitHub Actions. Done.** Settings → Pages → Build and deployment → Source → **GitHub
    Actions** ([GitHub docs](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)).
-   The site and camera dataset then publish at `https://untamed-jr.github.io/DeFlock/`.
+   The site and camera dataset publish at `https://untamed-jr.github.io/DeFlock/`.
 3. **Let Actions open the release PR.** Settings → Actions → General → Workflow permissions →
    tick **Allow GitHub Actions to create and approve pull requests** → Save. release-please's
    docs say this may be needed.
@@ -157,6 +197,9 @@ per month if the app ever outgrows it
    the GitHub secret **`CLOUDFLARE_ACCOUNT_ID`**. The deploy workflow needs both secrets.
 
 ## 5. Stadia Maps account (routing and search)
+
+> **Send the email in step 2 of this section early.** Stadia's answer can take days and the
+> store privacy answers depend on it.
 
 **Cost:** $0 for development on the Free plan. If the Free plan doesn't cover a public app, the
 **Starter plan is $20/month** with 1,000,000 credits
@@ -237,10 +280,11 @@ reportedly has Xcode 27.1 too, so iOS could later build on EAS instead.) **Time:
    npx eas-cli@latest init
    ```
 
-   `init` creates the project on expo.dev and prints its project ID. Because the app config is a
-   TypeScript file, it may ask you to add the ID by hand. Send the ID to the lead (or open an
-   issue) so it is committed in `app.config.ts`; CI builds fail with "EAS project not configured"
-   without it.
+   `init` creates the project on expo.dev and prints its project ID. `app.config.ts` is a
+   TypeScript file and reads the ID from the `EAS_PROJECT_ID` environment variable (see
+   `extra.eas` there), so `init` may ask you to add it by hand. Send the ID to the lead (or
+   open an issue) so it is wired in for CI, which does not set `EAS_PROJECT_ID` yet; builds fail
+   with "EAS project not configured" without it.
 
 3. Create the token: **expo.dev → Account settings → Access tokens → Create token**
    ([Expo: programmatic access](https://docs.expo.dev/accounts/programmatic-access/)). A
@@ -260,6 +304,9 @@ reportedly has Xcode 27.1 too, so iOS could later build on EAS instead.) **Time:
    routing and search won't work.
 
 ## 8. Apple Developer Program as an organization
+
+> ✅ **Done.** Apple accepted the enrollment. The notes below stay for reference (renewal is
+> yearly, and the Free Apps agreement is worth a check in step 10).
 
 **Cost:** $99 per membership year. **Time:** 30 minutes to apply; Apple's verification can take
 from a day to a couple of weeks, and Apple may phone you. Needs steps 1 and 2 done.
@@ -287,6 +334,9 @@ Steps:
 
 ## 9. Google Play Console as an organization
 
+> ⏳ **The account exists; identity verification is pending.** Wait for Google. Don't pay or
+> create anything twice. Step 10 (Play app record) and step 14 wait on this.
+
 **Cost:** US$25 once ([Google: registration](https://support.google.com/googleplay/android-developer/answer/6112435)).
 **Time:** 30 minutes; identity and organization verification can take several days. Needs
 step 2.
@@ -311,16 +361,15 @@ organization account is the right choice here. Run a closed test anyway (step 14
 
 **App Store Connect** → Apps → **+** → New App:
 
-- Platform iOS, name **Sightroute**, language English (U.S.), bundle ID **`app.sightroute`**
-  (if it isn't in the list, register it at developer.apple.com → Certificates, Identifiers &
-  Profiles → Identifiers, or let step 11 create it), SKU `sightroute-ios`, full access.
-- Note the **Apple ID** number shown under App Information. That's the `ascAppId`; send it to the
+- ✅ **Done:** the identifier `app.sightroute` is registered and the app record exists
+  (platform iOS, name **Sightroute**, language English (U.S.), SKU `sightroute-ios`).
+- **Still to do:** note the **Apple ID** number shown under App Information. That's the `ascAppId`; send it to the
   lead so it goes into `apps/mobile/eas.json` (`submit.production.ios.ascAppId`). Non-interactive
   TestFlight uploads need it.
-- Fill the listing from `store/app-store.md`, App Privacy from `store/privacy-labels.md`, and the
+- **Still to do:** fill the listing from `store/app-store.md`, App Privacy from `store/privacy-labels.md`, and the
   age rating from `store/app-store.md`.
 
-**Play Console** → **Create app**: name from `store/google-play.md`, default language en-US, App,
+**Play Console** (⏳ waits for identity verification) → **Create app**: name from `store/google-play.md`, default language en-US, App,
 Free. Then work through the Dashboard's setup tasks using `store/google-play.md` and
 `store/data-safety.md`. The package name `app.sightroute` is fixed by the first upload.
 
@@ -375,11 +424,11 @@ Android queue is low priority).
    - Android: built on Expo's servers and submitted to the Play **internal testing** track.
      **Until the app has been published once, Google only accepts draft releases** ("The app
      stays in draft status in Play Console until you complete the store listing and setup
-     tasks"). Either ask the lead to set `"releaseStatus": "draft"` and `"track": "internal"`
-     under `submit.production.android` in `apps/mobile/eas.json` and then press **Start
-     rollout** on the draft in Play Console, or for this first build run with submit off,
-     download the `.aab` from the build page on expo.dev, and upload it yourself under
-     Internal testing → Create new release.
+     tasks"). `apps/mobile/eas.json` already sets `"track": "internal"` and
+     `"releaseStatus": "draft"` under `submit.production.android`, so press **Start rollout**
+     on the draft in Play Console once the listing and setup tasks are done. Or, for this first
+     build, run with submit off, download the `.aab` from the build page on expo.dev, and upload
+     it yourself under Internal testing → Create new release.
    - iOS: built on GitHub's Xcode 27.1 runner, attached to the run as an `.ipa`, and uploaded to
      TestFlight.
 

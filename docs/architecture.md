@@ -2,8 +2,9 @@
 
 A summary of how Sightroute is built. The full reasoning is in the
 [design spec](superpowers/specs/2026-12-18-camera-aware-navigation-app-design.md) and the
-[v0.1 plan](superpowers/plans/2026-12-18-sightroute-v0.1.md). Where this page and the plan
-disagree, the plan's interface blocks win, and this page should be fixed.
+[v0.1 plan](superpowers/plans/2026-12-18-sightroute-v0.1.md). The plan is a record of how the work
+was split up. Where this page or the plan disagrees with the code, the code is right, and the
+doc should be fixed.
 
 ## Principles that shape the design
 
@@ -20,26 +21,26 @@ disagree, the plan's interface blocks win, and this page should be fixed.
 
 ## Monorepo layout
 
-npm workspaces, Node 22, TypeScript strict everywhere. Folders marked _(planned)_ are in the
-[v0.1 plan](superpowers/plans/2026-12-18-sightroute-v0.1.md) but may not exist yet.
+npm workspaces, Node 22, TypeScript strict everywhere.
 
 ```
 apps/mobile/                Expo SDK 58 app (React Native, expo-router)
-  src/app/                  Screens: index (map), settings, about, onboarding; search, route, navigate (planned)
-  src/map/                  MapLibre map, camera layer, route layer, user location (planned)
+  src/app/                  Screens: index (map), search, route, navigate (trips and Drive mode), settings, about, onboarding
+  src/map/                  MapLibre map, camera layer and detail sheet, layers sheet, route layer, user location
   src/data/                 Camera dataset loading and the in-memory index
   src/api/relay.ts          Relay client (RouteProvider + search)
-  src/routing/              usePlannedRoutes: route preview state (planned)
-  src/nav/                  Location task, navigation progress, voice, banners (planned)
-  src/alerts/               Camera alert hook, alert card, sounds (planned)
+  src/routing/              usePlannedRoutes: route preview state; place search
+  src/nav/                  Location task, navigation session, voice, banners
+  src/alerts/               Camera alert hook, alert card, sounds, route-alert filter
   src/layout/               Window-size and fold-posture layout (AdaptiveShell)
   src/state/                Persisted zustand stores: settings, places
-  src/theme/, src/i18n/     Design tokens; every UI string
+  src/theme/, src/i18n/     Design tokens; every UI string (en.ts plus map.ts, nav.ts, routing.ts)
   modules/fold-posture/     Local Expo module: hinge and posture (Android WindowManager, iOS 27.1 SDK)
 packages/core/              Pure TS: geo, polyline, spatial index, direction, matching, planner,
                             progress, alerts, Valhalla/Pelias adapters, dataset codec, formatting
-workers/relay/              Cloudflare Worker: /v1/route, /v1/autocomplete, /v1/search, /v1/reverse, /v1/health
-tools/camera-data/          CLI: Overpass → normalize → validate → site/data/cameras.v1.json + manifest.json
+workers/relay/              Cloudflare Worker: /v1/route, /v1/autocomplete, /v1/search, /v1/reverse (not used by the app yet), /v1/health
+tools/camera-data/          CLI: Overpass → normalize → validate → cameras.v1.json + manifest.json
+                            (site/data/, and with --app-snapshot the copy bundled in the app)
 site/                       Static GitHub Pages site: landing, privacy, terms, support, data/
 store/                      Store listings, review notes, privacy answers, screenshot specs
 brand/                      Logo and icon sources (SVG)
@@ -53,7 +54,7 @@ docs/                       This page, owner setup, release process, privacy dat
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `packages/core`     | Types (`Camera`, `Route`, `Place`…), haversine and bearing math, polyline codec, `CameraIndex` grid index, `isRelevantToTravel`, `camerasOnRoute`, `planRoutes`, `snapToRoute`, `createOffRouteDetector`, `createAlertEngine`, Valhalla/Pelias request and response adapters, `roundForPrivacy`, compact dataset codec, distance and duration formatting | Any I/O, React, or platform API                       |
 | `apps/mobile`       | UI, permissions, location updates, audio and speech, haptics, file cache, persistence, layout                                                                                                                                                                                                                                                            | Business logic that could be pure (that goes in core) |
-| `workers/relay`     | Auth by app token (every endpoint except `/v1/health`), input limits, rounding bias coordinates, adding `boundary.country=US`, adding the upstream API key, in-memory rate limiting, `cache-control: no-store`                                                                                                                                           | Logging, storage, forwarding client headers or IPs    |
+| `workers/relay`     | Auth by app token (every endpoint except `/v1/health`), input limits, rounding bias coordinates, adding `boundary.country=US`, adding the upstream API key, rate limiting (Workers Rate Limiting binding, keyed by a hash of the IP), `cache-control: no-store`                                                                                          | Logging, storage, forwarding client headers or IPs    |
 | `tools/camera-data` | Querying Overpass, normalizing OSM tags to `Camera`, skipping malformed elements, deduping, writing the dataset and manifest with counts and SHA-256                                                                                                                                                                                                     | Serving data (GitHub Pages does)                      |
 | `site/`             | Public pages and hosting the dataset                                                                                                                                                                                                                                                                                                                     | Tracking of any kind: no analytics, no external fonts |
 
@@ -62,7 +63,8 @@ docs/                       This page, owner setup, release process, privacy dat
 `docs/privacy-data-flows.md` is the authoritative description. In short: only route endpoints and
 search text leave the phone, through the no-log relay. Map tiles come from OpenFreeMap, which sees
 the device's IP address. The camera dataset comes from GitHub Pages. Everything else stays on the
-device.
+device. The app declares only the location (and, on Android, notification) permissions it needs;
+see the permissions table there.
 
 ```mermaid
 flowchart LR
@@ -87,7 +89,9 @@ flowchart LR
    Overpass (once per night) for ALPRs
    (`man_made=surveillance` + `surveillance:type=ALPR`), speed cameras (`highway=speed_camera`,
    `enforcement=maxspeed` relations) and red-light cameras (`enforcement=traffic_signals`) in
-   the US.
+   the US. The tool rotates through three public Overpass servers (overpass-api.de,
+   maps.mail.ru and overpass.private.coffee), one per attempt, six attempts in all with
+   exponential backoff.
 2. The tool normalizes tags (direction from `direction` or `camera:direction`, including
    `;`-lists and cardinal letters), skips bad elements and duplicates, and writes
    `cameras.v1.json` plus `manifest.json` (count, counts by type, SHA-256, bytes, ODbL licence
@@ -98,13 +102,21 @@ flowchart LR
    once; the optional sixth element of a row indexes into it. `dirs` is `0` when a camera has an
    operator but no known directions, and the sixth element is left out when there is no operator.
    Decoding is tolerant: a file without `o`, or a row with an out-of-range or non-integer index,
-   still decodes, just without an operator.
-3. The same `pages.yml` run publishes `site/` and the data to GitHub Pages. It refuses to publish
-   a dataset with fewer than 50,000 cameras, so a bad Overpass answer never replaces good data.
-   The first build (2026-12-18) found 150,790 cameras.
-4. The app ships with a bundled snapshot. At launch it loads the cached copy or the bundled one,
-   then compares the manifest's SHA-256 in the background and downloads the new file only when it
-   changed.
+   still decodes, just without an operator. The app shows the operator on a camera's detail sheet
+   when there is one.
+3. The same `pages.yml` run publishes `site/` and the data to GitHub Pages at
+   `https://untamed-jr.github.io/DeFlock/data/cameras.v1.json` and `manifest.json`. It refuses to
+   publish a freshly built dataset with fewer than 50,000 cameras. If every Overpass attempt
+   fails (or the result is below that floor), the workflow republishes the snapshot bundled with
+   the app instead, after checking that its bytes match its manifest, so the site and the data
+   stay online but are not refreshed that night. The first build (2026-12-18) found 150,790
+   cameras.
+4. The app ships with a bundled snapshot (`apps/mobile/assets/data/cameras.v1.camdata`, written
+   by `--app-snapshot`; 150,793 cameras at its last build). At launch it loads the cached copy or
+   the bundled one, then fetches the manifest once per app start (and when you tap Refresh in
+   Settings). It downloads the data file only when the manifest's SHA-256 differs and its build
+   is newer than the data on the phone, and checks the download against the manifest before using
+   it. There is no background fetch.
 
 ## The camera-avoidance loop (Privacy route)
 
@@ -135,8 +147,8 @@ flowchart TD
 - If the avoidance rounds fail but the first request worked, the app offers the fastest route
   with its camera count. If the relay is down, it shows "Routing temporarily unavailable" while
   the map and alerts keep working.
-- On reroute (off the route for 2 consecutive fixes beyond 40 m plus GPS accuracy), the same loop
-  runs again with the same Privacy route setting.
+- On reroute (off the route for 2 consecutive fixes beyond 40 m plus GPS accuracy, and at least
+  10 s since the last reroute), the same loop runs again with the same Privacy route setting.
 
 ## The alert engine
 
@@ -152,19 +164,34 @@ flowchart TD
 - The app turns each alert event into a chime, a spoken line ("License plate camera ahead, 500
   feet") and haptics, according to Settings.
 
+Which cameras may start an alert depends on the trip:
+
+- **Route mode:** only cameras within 40 m of the route line (`ROUTE_ALERT_BUFFER_METERS` in
+  `apps/mobile/src/alerts/nearest.ts`), which keeps out cameras on parallel streets and overpasses.
+  The engine still checks which way each one faces. This is separate from the 25 m used to count
+  cameras on a route when planning.
+- **Off route, and in Drive mode:** every camera ahead can alert, because there is no route line
+  to say which road you are on.
+
+Two settings are deliberately separate: **Map → Layers** sets only what the map shows and the
+nearby list counts (`mapCameraTypes`), and **Settings → "Alert me about"** sets what alerts
+(`alertTypes`). Hiding a type on the map does not turn off its alerts.
+
 ## Background location
 
-Designed (plan Task 11; this is not built yet, so the store copy only promises alerts while the
-app is open and during an active trip. Update this section when that task lands):
+Built; the full write-up, with what was read in the Expo sources and what is not yet verified on
+a device, is [background-location.md](background-location.md). In short:
 
-- Permission is "When In Use" only, on both platforms. The app never requests "Always" or Android's
-  `ACCESS_BACKGROUND_LOCATION`, which is blocked in `app.config.ts`.
-- iOS: `UIBackgroundModes` includes `location` and `audio`. Updates continue only during a
-  user-started drive or navigation session, with the system's background location indicator
-  shown, and stop when the session ends. If expo-location turns out to require "Always" for
-  background updates on iOS, the app falls back to foreground-only updates on iOS rather than ask
-  for it.
-- Android: a location foreground service with a persistent notification runs during the session.
+- Permission is "When In Use" only, on both platforms. The app never requests "Always" or
+  Android's `ACCESS_BACKGROUND_LOCATION`, which is blocked in `app.config.ts`.
+- A trip (turn-by-turn or Drive mode) starts a TaskManager location task
+  (`apps/mobile/src/nav/locationTask.ts`). iOS: `UIBackgroundModes` is exactly `location` and
+  `audio`; updates continue while the app is in the background, with the system's location
+  indicator shown, and stop when the trip ends. Android: a location foreground service with a
+  persistent notification ("Sightroute is guiding your trip" or "Camera alerts are on").
+- If the task can't start, the app falls back to foreground-only updates.
+- The `audio` mode is there so the alert chime and spoken guidance still play with the screen
+  off. The app records nothing: no microphone, no media-playback service.
 
 ## Foldables
 
@@ -184,11 +211,11 @@ app is open and during an active trip. Update this section when that task lands)
 
 ## CI and automation
 
-| Workflow             | Trigger                                                                                | Does                                                                                                            |
-| -------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `ci.yml` (CI)        | push to `main`, pull requests                                                          | `npm ci` and `npm run check`                                                                                    |
-| `camera-data.yml`    | nightly at 07:17 UTC, manual                                                           | Calls `pages.yml` so the dataset is rebuilt and published                                                       |
-| `pages.yml` (Pages)  | push to `main` touching `site/`, `tools/camera-data/`, `dataset.ts`, manual, or called | Builds the dataset from OpenStreetMap, then deploys the site and data to GitHub Pages                           |
-| `relay-deploy.yml`   | manual                                                                                 | Typecheck and test the relay, then `wrangler deploy` (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) |
-| `release-please.yml` | push to `main`, manual                                                                 | Release PR, tags, GitHub Releases                                                                               |
-| `eas-build.yml`      | manual                                                                                 | Android on EAS cloud; iOS on GitHub's `xcode-27` runner with `eas build --local`                                |
+| Workflow             | Trigger                                                                                | Does                                                                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml` (CI)        | push to `main`, pull requests, manual                                                  | `npm run check`; a JS bundle export for iOS and Android; on `main` and manual runs only, an Android debug build and an iOS simulator build (Xcode 27.1) |
+| `camera-data.yml`    | nightly at 07:17 UTC, manual                                                           | Calls `pages.yml` so the dataset is rebuilt and published                                                                                               |
+| `pages.yml` (Pages)  | push to `main` touching `site/`, `tools/camera-data/`, `dataset.ts`, manual, or called | Builds the dataset from OpenStreetMap (falling back to the bundled snapshot), then deploys the site and data to GitHub Pages                            |
+| `relay-deploy.yml`   | manual                                                                                 | Typecheck and test the relay, then `wrangler deploy` (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`)                                         |
+| `release-please.yml` | push to `main`, manual                                                                 | Release PR, tags, GitHub Releases                                                                                                                       |
+| `eas-build.yml`      | manual                                                                                 | Android on EAS cloud; iOS on GitHub's `xcode-27` runner with `eas build --local`                                                                        |

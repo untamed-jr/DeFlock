@@ -7,9 +7,11 @@ reference pages (checked 2026-12-18). The character counts below were measured w
 re-check them if you edit the copy.
 
 **Before you submit, check every claim against the build you are submitting.** In particular,
-background behavior (guidance with the screen off) is still being built, so this copy only
-promises alerts while the app is open and during an active trip, and the half-folded iPhone Duo
-layout is marked best-effort in the plan. Remove a bullet rather than ship a claim the build can't keep.
+background behavior (alerts and guidance with the screen off or another app in front, during a
+trip) is implemented but had not been run on a phone when this was written
+(`docs/background-location.md`, "Not verified on a device"), and the half-folded iPhone Duo
+layout is marked best-effort in the plan. Test both on a device, and remove a bullet rather than
+ship a claim the build can't keep.
 
 ## Rules this copy follows
 
@@ -86,14 +88,14 @@ Sightroute is a calm, modern map for everyday drivers that shows where cameras a
 
 KNOW WHAT'S ON YOUR ROUTE
 • See automated license plate readers (ALPRs), speed cameras and red-light cameras on a clean light or dark map.
-• Tap any camera to see its type, which way it faces, and where the information came from.
+• Tap any camera to see its type, which way it faces, who operates it when OpenStreetMap says, and where the information came from.
 • A small badge shows how many mapped cameras are within about a mile.
 
 A HEADS-UP, NOT A DISTRACTION
 • A short chime, a spoken line such as "License plate camera ahead, 500 feet", and a gentle vibration as you approach a camera.
 • Alerts work with or without a route. Tap Drive and just go.
 • Alerts take the camera's facing direction into account, so cameras pointing across your road stay quiet.
-• Choose the alert distance and which camera types alert you.
+• Choose the alert distance and which camera types alert you. What the map shows is a separate setting.
 
 PRIVACY ROUTES
 • Turn on Privacy route to plan a route with as few plate-reader cameras as possible, within a sensible detour.
@@ -103,7 +105,7 @@ PRIVACY ROUTES
 TURN-BY-TURN NAVIGATION
 • Voice guidance, a clear maneuver banner, arrival time and distance left.
 • Automatic rerouting if you leave the route, keeping your Privacy route choice.
-• Alerts and guidance work while the app is open and during an active trip.
+• On a trip you start, guidance and alerts keep going with the screen off or another app in front.
 
 BUILT FOR FOLDABLES
 • Adapts to iPhone Duo: the map plus a side panel when open, and the map above guidance when half-folded where the system supports it.
@@ -112,7 +114,7 @@ BUILT FOR FOLDABLES
 PRIVATE BY DESIGN
 • No account. No ads. No analytics. Nothing sold.
 • Camera alerts are worked out on your iPhone. Your location is not sent anywhere for them.
-• Only the start and end of a route you request, and the text you search for, leave your phone. They pass through our relay, which keeps no logs, and on to the routing service.
+• Only the points of a route you request, and the text you search for, leave your phone. They pass through our relay, which keeps no logs, and on to the routing service.
 • Favorites, recent searches and settings stay on your phone, and you can clear them in Settings.
 • Location access is "While Using the App" only. Sightroute never asks for "Always".
 
@@ -126,7 +128,7 @@ Sightroute is free, with no in-app purchases and no catch. US only for now.
 Camera data is community-mapped and may be incomplete or out of date. Always follow traffic laws and keep your eyes on the road.
 ```
 
-Count: 2,690 / 4,000 characters.
+Count: 2,789 / 4,000 characters.
 
 ### What's New (first release)
 

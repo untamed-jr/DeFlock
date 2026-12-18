@@ -1,5 +1,7 @@
 # Sightroute v0.1 Implementation Plan
 
+> **Note (2026-12-18, after the build):** this plan is the record of how the work was split up. The code is the source of truth for interfaces, signatures, settings and behavior. The Interfaces blocks below were the contract while building and are out of date in places (for example, camera types now have separate map and alert settings, and the dataset format gained an operator table). Read the code, and `docs/architecture.md`, for what exists now.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship Sightroute 0.1.0, a free iOS/Android navigation app. It shows plate-reader (ALPR), speed and red-light cameras, alerts on the device when you approach them, and plans "Privacy routes" that avoid ALPRs. The repo, site, store kit and releases are open source.

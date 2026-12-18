@@ -98,11 +98,9 @@ guards keep location from running with no trip:
    arrival and when the screen unmounts.
 2. If End or unmount happens while tracking is still starting, the session stops it the moment
    the start finishes.
-3. When `locationTask.ts` loads, it stops the task if a previous run left it registered. This
-   depends on the module being loaded at app start. Today it is, because expo-router loads every
-   route module up front (`EXPO_ROUTER_IMPORT_MODE` is `sync` unless async routes are turned on)
-   and `app/navigate.tsx` imports it. To not depend on that, `app/_layout.tsx` should have a
-   side-effect import: `import '../nav/locationTask';`.
+3. When `locationTask.ts` loads, it stops the task if a previous run left it registered.
+   `app/_layout.tsx` has a side-effect import (`import '../nav/locationTask';`), so the module
+   loads at app start whatever the route loading mode is.
 4. If the task fires and no trip session exists, the task stops itself. And if it fires before the
    task is defined at all, expo-task-manager's own JS unregisters it (`build/TaskManager.js`).
 

@@ -6,8 +6,10 @@ listing**. Checked against Google's
 [preview assets guide](https://support.google.com/googleplay/android-developer/answer/9866151)
 on 2026-12-18. Counts were measured with a script; re-check them if you edit the copy.
 
-**Before you submit, check every claim against the build you are submitting** (background
-guidance, foldable layouts). Remove a line rather than ship a claim the build can't keep.
+**Before you submit, check every claim against the build you are submitting.** Background
+guidance and alerts during a trip are implemented but had not been run on a phone when this was
+written (`docs/background-location.md`, "Not verified on a device"), and the Android items need an
+emulator or a tester. Remove a line rather than ship a claim the build can't keep.
 
 ## Rules this copy follows
 
@@ -48,14 +50,14 @@ Sightroute is a calm, modern map for everyday drivers. It shows where cameras ar
 
 KNOW WHAT'S ON YOUR ROUTE
 • See automated license plate readers (ALPRs), speed cameras and red-light cameras on a clean light or dark map.
-• Tap any camera to see its type, which way it faces, and where the information came from.
+• Tap any camera to see its type, which way it faces, who operates it when OpenStreetMap says, and where the information came from.
 • A small badge shows how many mapped cameras are within about a mile.
 
 A HEADS-UP, NOT A DISTRACTION
 • A short chime, a spoken line such as "License plate camera ahead, 500 feet", and a gentle vibration as you approach a camera.
 • Alerts work with or without a route. Tap Drive and just go.
 • Alerts take the camera's facing direction into account, so cameras pointing across your road stay quiet.
-• Choose the alert distance and which camera types alert you.
+• Choose the alert distance and which camera types alert you. What the map shows is a separate setting.
 
 PRIVACY ROUTES
 • Turn on Privacy route to plan a route with as few plate-reader cameras as possible, within a sensible detour.
@@ -65,7 +67,7 @@ PRIVACY ROUTES
 TURN-BY-TURN NAVIGATION
 • Voice guidance, a clear maneuver banner, arrival time and distance left.
 • Automatic rerouting if you leave the route, keeping your Privacy route choice.
-• Alerts and guidance work while the app is open and during an active trip.
+• On a trip you start, guidance and alerts keep going with the screen off or another app in front.
 
 MADE FOR FOLDABLES
 • Adapts to foldables: the map plus a side panel when unfolded, and the map above guidance in tabletop posture.
@@ -74,7 +76,7 @@ MADE FOR FOLDABLES
 PRIVATE BY DESIGN
 • No account. No ads. No analytics. Nothing sold.
 • Camera alerts are worked out on your phone. Your location is not sent anywhere for them.
-• Only the start and end of a route you request, and the text you search for, leave your phone. They pass through our relay, which keeps no logs, and on to the routing service.
+• Only the points of a route you request, and the text you search for, leave your phone. They pass through our relay, which keeps no logs, and on to the routing service.
 • Favorites, recent searches and settings stay on your phone, and you can clear them in Settings.
 • Location access is "While using the app" only. Sightroute never asks for "All the time".
 
@@ -88,7 +90,7 @@ Sightroute is free, with no in-app purchases and no catch. US only for now.
 Camera data is community-mapped and may be incomplete or out of date. Always follow traffic laws and keep your eyes on the road.
 ```
 
-Count: 2,670 / 4,000.
+Count: 2,769 / 4,000.
 
 ## Store settings and contact details
 
@@ -107,21 +109,22 @@ graphic 1024 × 500 (JPEG or 24-bit PNG, no alpha), and 2–8 phone screenshots.
 
 ## App content declarations (Policy → App content)
 
-| Declaration                       | Answer                                                                                                                  |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Privacy policy                    | The URL above.                                                                                                          |
-| Ads                               | No, the app does not contain ads.                                                                                       |
-| App access                        | All functionality is available without special access (no login).                                                       |
-| Content rating                    | IARC questionnaire, notes below.                                                                                        |
-| Target audience                   | 18 and over (a driving app). Choosing an under-13 age group would bring in the Families policy, which does not fit.     |
-| News app                          | No.                                                                                                                     |
-| Data safety                       | See `store/data-safety.md`.                                                                                             |
-| Government app                    | No.                                                                                                                     |
-| Financial features                | None.                                                                                                                   |
-| Health                            | None.                                                                                                                   |
-| Advertising ID                    | No, the app does not use an advertising ID. Check the merged manifest has no `com.google.android.gms.permission.AD_ID`. |
-| Foreground service permissions    | Location → use case **Navigation**. Details below.                                                                      |
-| Location permissions (background) | Not needed: the app does not request `ACCESS_BACKGROUND_LOCATION` (it is in `blockedPermissions`).                      |
+| Declaration                       | Answer                                                                                                                                                      |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Privacy policy                    | The URL above.                                                                                                                                              |
+| Ads                               | No, the app does not contain ads.                                                                                                                           |
+| App access                        | All functionality is available without special access (no login).                                                                                           |
+| Content rating                    | IARC questionnaire, notes below.                                                                                                                            |
+| Target audience                   | 18 and over (a driving app). Choosing an under-13 age group would bring in the Families policy, which does not fit.                                         |
+| News app                          | No.                                                                                                                                                         |
+| Data safety                       | See `store/data-safety.md`.                                                                                                                                 |
+| Government app                    | No.                                                                                                                                                         |
+| Financial features                | None.                                                                                                                                                       |
+| Health                            | None.                                                                                                                                                       |
+| Advertising ID                    | No, the app does not use an advertising ID. Check the merged manifest has no `com.google.android.gms.permission.AD_ID`.                                     |
+| Foreground service permissions    | Location → use case **Navigation**. Details below. Declared: `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION`.                                        |
+| Location permissions (background) | Not needed: the app does not request `ACCESS_BACKGROUND_LOCATION` (it is in `blockedPermissions`).                                                          |
+| Other permissions                 | `POST_NOTIFICATIONS` (asked once at trip start on Android 13+, for the trip notification). No microphone, overlay or storage permissions: they are blocked. |
 
 ### Foreground service declaration (location)
 
@@ -132,10 +135,11 @@ For the location type, pick the **Navigation** use case. Google's instruction fo
 "Show the user initiating active navigation or ride tracking."
 
 - Submit this declaration only if the build you upload really ships the foreground service.
-- **Description:** "During an active drive or turn-by-turn navigation that the user starts, a
-  location foreground service keeps camera alerts and voice guidance running when the screen is
-  off or another app is open. A persistent notification is shown, and the service stops when the
-  user ends the drive."
+- **Description:** "During turn-by-turn navigation or Drive mode (camera alerts without a route)
+  that the user starts, a location foreground service keeps camera alerts and voice guidance
+  running when the screen is off or another app is open. A persistent notification is shown
+  ("Sightroute is guiding your trip" or "Camera alerts are on"), and the service stops when the
+  user ends the trip. The app uses foreground location permission only."
 - **Impact if deferred or interrupted:** "Guidance and camera alerts stop mid-drive. The driver
   would miss turn instructions and alerts while driving."
 - **Video:** an unlisted YouTube video (30–60 s) recorded on the emulator: open the app, search a
