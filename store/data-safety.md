@@ -3,8 +3,8 @@
 Google's form works differently from Apple's label. Data that leaves the device must be **entered
 in the form even when it is only processed ephemerally**. Data that is processed ephemerally is
 then **not shown** in the store listing's Data safety section. The answers below enter the two
-data types the relay passes on. The routing provider, Geoapify, keeps request data for up to about
-24 hours, so they are **not** marked ephemeral, and the listing will show location and search
+data types the relay passes on. The routing provider, Geoapify, generally keeps data for successful
+requests for up to 24 hours, so they are **not** marked ephemeral, and the listing will show location and search
 history as collected (optional, for app functionality) and no data shared. The data flows are
 described in `docs/privacy-data-flows.md`.
 
@@ -36,12 +36,12 @@ read 2026-12-18.
 
 ### Data collection and security
 
-| Question                                                              | Answer                                                                        | Reasoning                                                                                                                                                        |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does your app collect or share any of the required user data types?   | **Yes**                                                                       | Route endpoints and search text leave the device through the relay, and the provider keeps them for up to about a day.                                           |
-| Is all of the user data collected by your app encrypted in transit?   | **Yes**                                                                       | The app talks to the relay, OpenFreeMap and GitHub Pages over HTTPS only; the relay calls Geoapify over HTTPS.                                                   |
-| Which account creation methods does your app support?                 | **My app does not allow users to create an account**                          | No accounts.                                                                                                                                                     |
-| Do you provide a way for users to request that their data is deleted? | **No** (or the "data is not retained" explanation if Play Console offers one) | We retain nothing off the device, and Geoapify's copy expires within about a day. On-device data can be cleared in Settings → Clear recent searches & favorites. |
+| Question                                                              | Answer                                                                        | Reasoning                                                                                                                                                                                                       |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does your app collect or share any of the required user data types?   | **Yes**                                                                       | Route endpoints and search text leave the device through the relay, and the provider generally keeps them for up to 24 hours.                                                                                   |
+| Is all of the user data collected by your app encrypted in transit?   | **Yes**                                                                       | The app talks to the relay, OpenFreeMap and GitHub Pages over HTTPS only; the relay calls Geoapify over HTTPS.                                                                                                  |
+| Which account creation methods does your app support?                 | **My app does not allow users to create an account**                          | No accounts.                                                                                                                                                                                                    |
+| Do you provide a way for users to request that their data is deleted? | **No** (or the "data is not retained" explanation if Play Console offers one) | We retain nothing off the device, and Geoapify says it generally keeps data for successful requests for no longer than 24 hours. On-device data can be cleared in Settings → Clear recent searches & favorites. |
 
 ### Data types
 
@@ -52,7 +52,7 @@ Mark these two types as collected. Leave every other type unchecked.
 | Question                            | Answer                                                                                                     |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Collected / shared                  | Collected: Yes. Shared: **No** (the relay and Geoapify are service providers working on our instructions). |
-| Is this data processed ephemerally? | **No** (Geoapify keeps request data for up to about 24 hours)                                              |
+| Is this data processed ephemerally? | **No** (Geoapify generally keeps data for successful requests for up to 24 hours)                          |
 | Is collection required or optional? | **Optional**: only sent when the user asks for a route. The map, camera layer and alerts work without it.  |
 | Why is it collected?                | **App functionality**                                                                                      |
 

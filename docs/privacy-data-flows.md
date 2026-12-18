@@ -85,9 +85,9 @@ From `apps/mobile/app.config.ts`, checked with `expo prebuild`. Details and the 
 
 ## What this means for the store forms
 
-Changed with the move from Stadia Maps to Geoapify (2026-12-18): Geoapify says it keeps request data for up to about 24 hours, so the answers below take the conservative reading. The reasoning is in the two store files.
+Changed with the move from Stadia Maps to Geoapify (2026-12-18): Geoapify says it generally keeps data for successful requests for no longer than 24 hours, so the answers below take the conservative reading. The reasoning is in the two store files.
 
-- **App Store privacy label:** "Data Not Linked to You": Location (Precise Location) and Search History, for App Functionality, not used for tracking. Route endpoints and search text are sent to a service provider only to fulfil the request the user made, and nothing that identifies the user travels with them, but the provider keeps them for up to about a day, longer than Apple's "real time".
+- **App Store privacy label:** "Data Not Linked to You": Location (Precise Location) and Search History, for App Functionality, not used for tracking. Route endpoints and search text are sent to a service provider only to fulfil the request the user made, and nothing that identifies the user travels with them, but the provider generally keeps them for up to 24 hours, longer than Apple's "real time".
 - **Google Play Data Safety:** location (precise) and search text are collected, optional, for app functionality, not shared (Geoapify is a service provider), and **not** "processed ephemerally". Data is encrypted in transit (HTTPS). We retain nothing, so no deletion request flow is needed, but describe the on-device clear option.
 - Verify the wording against Apple's and Google's current definitions before each submission (see `store/privacy-labels.md` and `store/data-safety.md`).
 
