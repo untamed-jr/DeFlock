@@ -19,6 +19,22 @@ const cams: Camera[] = [
 ];
 
 describe('buildOutputs', () => {
+  it('carries operator (or brand) through the operator table', () => {
+    const withOps: Camera[] = [
+      { id: 'a', lat: 1, lon: 2, type: 'alpr', operator: 'City PD', brand: 'Acme' },
+      { id: 'b', lat: 1, lon: 2, type: 'alpr', brand: 'Acme', directions: [90] },
+      { id: 'c', lat: 1, lon: 2, type: 'speed', operator: 'City PD' },
+    ];
+    const { dataset } = buildOutputs(withOps, { alpr: 2, speed: 1, red_light: 0 }, 't');
+    const parsed = JSON.parse(dataset.toString('utf8')) as CompactDataset;
+    expect(parsed.o).toEqual(['City PD', 'Acme']);
+    expect(decodeDataset(parsed).cameras.map((c) => c.operator)).toEqual([
+      'City PD',
+      'Acme',
+      'City PD',
+    ]);
+  });
+
   it('encodes with the core codec and describes the exact bytes in the manifest', () => {
     const { dataset, manifest } = buildOutputs(
       cams,

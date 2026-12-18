@@ -201,6 +201,22 @@ describe('loadCameras', () => {
     expect(fallback.cameras).toHaveLength(2);
   });
 
+  it('keeps the operator of cameras loaded from a cached dataset', async () => {
+    const text = JSON.stringify(
+      encodeDataset(
+        [{ ...cam('osm-n9', 41, -76), operator: 'Springfield PD' }, cam('osm-n8', 42, -77)],
+        '2026-12-17T00:00:00.000Z',
+      ),
+    );
+    mockFiles.set('file:///cache/camera-data/cameras.v1.json', text);
+    mockFiles.set(
+      'file:///cache/camera-data/manifest.json',
+      JSON.stringify(manifestFor(text, '2026-12-17T00:00:00.000Z', 2)),
+    );
+    const loaded = await loadCameras();
+    expect(loaded.cameras.map((c) => c.operator)).toEqual(['Springfield PD', undefined]);
+  });
+
   it('uses the bundled snapshot when it is newer than the cache (after an app update)', async () => {
     const OLD_TEXT = JSON.stringify(encodeDataset([cam('osm-n9', 1, 1)], '2026-11-01T00:00:00Z'));
     mockFiles.set('file:///cache/camera-data/cameras.v1.json', OLD_TEXT);

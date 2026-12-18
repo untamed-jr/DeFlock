@@ -90,8 +90,15 @@ flowchart LR
    the US.
 2. The tool normalizes tags (direction from `direction` or `camera:direction`, including
    `;`-lists and cardinal letters), skips bad elements and duplicates, and writes
-   `cameras.v1.json` (compact: coordinates as integers × 10⁶, type codes) plus `manifest.json`
-   (count, counts by type, SHA-256, bytes, ODbL licence and attribution).
+   `cameras.v1.json` plus `manifest.json` (count, counts by type, SHA-256, bytes, ODbL licence
+   and attribution). The compact format is
+   `{ v: 1, t: <ISO time>, o?: string[], c: [[id, lat×10⁶, lon×10⁶, typeCode, dirs?, opIndex?], ...] }`:
+   coordinates are integers × 10⁶ and type codes are 0 (ALPR), 1 (speed), 2 (red light). `o` is a
+   table of distinct operator names (the OSM `operator` tag, else `brand`), so each name is stored
+   once; the optional sixth element of a row indexes into it. `dirs` is `0` when a camera has an
+   operator but no known directions, and the sixth element is left out when there is no operator.
+   Decoding is tolerant: a file without `o`, or a row with an out-of-range or non-integer index,
+   still decodes, just without an operator.
 3. The same `pages.yml` run publishes `site/` and the data to GitHub Pages. It refuses to publish
    a dataset with fewer than 50,000 cameras, so a bad Overpass answer never replaces good data.
    The first build (2026-12-18) found 150,790 cameras.
