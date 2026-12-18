@@ -27,6 +27,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # Design spec §9: a high-severity advisory in a shipped (non-dev) dependency fails the build.
+      # Last, so a new advisory doesn't hide the check results.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
 
   bundle:
     name: Export JS bundles (iOS + Android)
