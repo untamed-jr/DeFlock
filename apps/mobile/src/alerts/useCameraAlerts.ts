@@ -1,11 +1,11 @@
 import {
+  CameraIndex,
   HIGH_SPEED_ALERT_METERS,
   createAlertEngine,
   haversineMeters,
   type AlertEngine,
   type AlertEngineOptions,
   type Camera,
-  type CameraIndex,
   type Fix,
 } from '@sightroute/core';
 import * as Haptics from 'expo-haptics';
@@ -30,7 +30,8 @@ export interface ActiveAlert {
 
 /** Side effects, injectable for tests. */
 export interface CameraAlertDeps {
-  createEngine(index: CameraIndex, opts: AlertEngineOptions): AlertEngine;
+  /** `index` is read on every fix, so new camera data reaches the same engine. */
+  createEngine(index: () => CameraIndex, opts: AlertEngineOptions): AlertEngine;
   playSound(sound: AlertSound): void;
   say(line: SpeechLine): void;
   silence(): void;
@@ -83,6 +84,9 @@ export interface CameraAlerts {
   dismiss(): void;
 }
 
+/** Read by the engine only between fixes with no data, which `handleFix` already skips. */
+const NO_CAMERAS = new CameraIndex([]);
+
 /** A voice line not started within this time of the alert is out of date and dropped. */
 const VOICE_LINE_TTL_MS = 8000;
 /** Gap between the end of the chime and the voice. */
@@ -119,7 +123,8 @@ function pickActive(tracked: Map<string, Tracked>): ActiveAlert | null {
  * - `passed`: the card goes away.
  *
  * Nothing here touches the network, and with `index` null (camera data not loaded) it does
- * nothing at all.
+ * nothing at all. New camera data during a trip (a background refresh) goes to the same engine,
+ * so a camera already announced, or on the card, is not announced again.
  */
 export function useCameraAlerts(
   index: CameraIndex | null,
@@ -131,20 +136,23 @@ export function useCameraAlerts(
   const createEngine = deps.createEngine;
 
   // The fix handler and the engine read the latest values without being recreated.
-  const live = useRef({ settings, muted, deps });
+  const live = useRef({ index, settings, muted, deps });
   useEffect(() => {
-    live.current = { settings, muted, deps };
+    live.current = { index, settings, muted, deps };
   });
   /** The candidate set of the fix being handled. Written by `handleFix`, read by the engine. */
   const onlyForFix = useRef<ReadonlySet<string> | null>(null);
 
-  // One engine per camera index. The alert types, the distance and the candidate set are read on
-  // every fix instead of being built in: a new engine would forget what it has announced, and a
-  // settings change in the middle of a trip would announce the camera on the card again.
+  // One engine for the trip, made once camera data is there. The camera index, the alert types,
+  // the distance and the candidate set are read on every fix instead of being built in: a new
+  // engine would forget what it has announced, and new camera data or a settings change in the
+  // middle of a trip would announce the camera on the card again. Camera ids are stable across
+  // datasets, so the engine's record still matches the new data.
+  const hasIndex = index !== null;
   const engine = useMemo(
     () =>
-      index
-        ? createEngine(index, {
+      hasIndex
+        ? createEngine(() => live.current.index ?? NO_CAMERAS, {
             types: () => live.current.settings.alertTypes,
             distanceMeters: () => live.current.settings.alertDistanceMeters,
             isCandidate: (camera) => {
@@ -153,7 +161,7 @@ export function useCameraAlerts(
             },
           })
         : null,
-    [index, createEngine],
+    [hasIndex, createEngine],
   );
 
   const tracked = useRef(new Map<string, Tracked>());
@@ -170,7 +178,7 @@ export function useCameraAlerts(
     });
   }, []);
 
-  // A new engine (new camera data) starts with nothing tracked.
+  // A new engine starts with nothing tracked.
   useEffect(() => {
     tracked.current = new Map();
     publish();
@@ -183,8 +191,8 @@ export function useCameraAlerts(
 
   const handleFix = useCallback(
     (fix: Fix, onlyCameraIds?: ReadonlySet<string> | null) => {
-      if (!engine || !isUsableFix(fix)) return;
-      const { settings: s, muted: isMuted, deps: d } = live.current;
+      const { index: current, settings: s, muted: isMuted, deps: d } = live.current;
+      if (!engine || !current || !isUsableFix(fix)) return;
       const map = tracked.current;
       onlyForFix.current = onlyCameraIds ?? null;
       const events = engine.update(fix);

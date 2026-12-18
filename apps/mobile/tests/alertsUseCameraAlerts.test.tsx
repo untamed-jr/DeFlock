@@ -54,7 +54,7 @@ function harness() {
   const engineOptions: AlertEngineOptions[] = [];
   const said: SpeechLine[] = [];
   const deps = {
-    createEngine: jest.fn((_index: CameraIndex, opts: AlertEngineOptions) => {
+    createEngine: jest.fn((_index: () => CameraIndex, opts: AlertEngineOptions) => {
       engineOptions.push(opts);
       return {
         update: () => {
@@ -308,7 +308,7 @@ describe('useCameraAlerts', () => {
     // update comes between a fix and its set.
     const during: Array<{ onRoute: boolean; parallel: boolean }> = [];
     const h = harness();
-    const createEngine = jest.fn((_index: CameraIndex, opts: AlertEngineOptions) => ({
+    const createEngine = jest.fn((_index: () => CameraIndex, opts: AlertEngineOptions) => ({
       update: (): AlertEvent[] => {
         during.push({
           onRoute: opts.isCandidate!(onRoute),
@@ -587,6 +587,34 @@ describe('useCameraAlerts', () => {
     await act(async () => result.current.handleFix(fixAt(620)));
     await act(async () => result.current.handleFix(fixAt(640)));
     expect(result.current.alert).toBeNull();
+  });
+
+  it('new camera data mid-trip neither repeats the camera on the card nor misses new ones', async () => {
+    const real = harness();
+    const { createEngine: _fake, ...deps } = real.deps;
+    const { result, rerender } = await renderHook(
+      ({ index }: { index: CameraIndex }) => useCameraAlerts(index, settings, { deps }),
+      { initialProps: { index: new CameraIndex([cam('c1', 600)]) } },
+    );
+    await act(async () => result.current.handleFix(fixAt(0)));
+    await act(async () => result.current.handleFix(fixAt(200)));
+    expect(result.current.alert?.camera.id).toBe('c1');
+    expect(real.said.map((line) => line.key)).toEqual(['camera:c1']);
+
+    // A background refresh swaps in a new index: the same camera ids, plus a new camera.
+    await rerender({ index: new CameraIndex([cam('c1', 600), cam('c2', 1200)]) });
+    await act(async () => result.current.handleFix(fixAt(250)));
+    expect(result.current.alert?.camera.id).toBe('c1');
+    expect(real.deps.playSound).toHaveBeenCalledTimes(1);
+    expect(real.said).toHaveLength(1);
+
+    // Passing it still dismisses the card, and the camera that is new to the data alerts.
+    await act(async () => result.current.handleFix(fixAt(620)));
+    await act(async () => result.current.handleFix(fixAt(640)));
+    expect(result.current.alert).toBeNull();
+    await act(async () => result.current.handleFix(fixAt(1050)));
+    expect(result.current.alert?.camera.id).toBe('c2');
+    expect(real.said.map((line) => line.key)).toEqual(['camera:c1', 'camera:c2']);
   });
 });
 

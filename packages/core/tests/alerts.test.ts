@@ -481,6 +481,27 @@ describe('createAlertEngine', () => {
     });
   });
 
+  describe('camera index read on every fix (data refreshed during a trip)', () => {
+    it('keeps what it has announced when the index is swapped for one with the same ids', () => {
+      let index = new CameraIndex([cam('c', 1000), cam('d', 2000)]);
+      const engine = createAlertEngine(() => index, { types: ['alpr'] });
+      const before = drive(engine, 0, 600);
+      expect(kinds(before, 'c')).toEqual(['approach']);
+
+      // A background refresh: new objects, same stable ids, plus a camera that is new.
+      index = new CameraIndex([cam('c', 1000), cam('d', 2000), cam('new', 1500)]);
+      const after = drive(engine, 620, 2300);
+      expect(kinds(after, 'c')).toEqual(['reminder', 'passed']);
+      expect(kinds(after, 'new')).toEqual(['approach', 'reminder', 'passed']);
+      expect(kinds(after, 'd')).toEqual(['approach', 'reminder', 'passed']);
+    });
+
+    it('still takes a plain index', () => {
+      const engine = createAlertEngine(new CameraIndex([cam('c', 1000)]), { types: ['alpr'] });
+      expect(kinds(drive(engine, 0, 1300))).toEqual(['approach', 'reminder', 'passed']);
+    });
+  });
+
   it('exports the distances and angles the app shares with it', () => {
     expect(AHEAD_TOLERANCE_DEG).toBe(60);
     expect(HIGH_SPEED_ALERT_METERS).toBe(800);
