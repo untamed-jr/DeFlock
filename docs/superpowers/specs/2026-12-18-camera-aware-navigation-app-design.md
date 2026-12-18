@@ -1,6 +1,6 @@
 # Camera-aware navigation app: design
 
-Status: draft for owner approval · 2026-12-18 · working name **TBD** (see "Open for the owner")
+Status: **approved by owner** · 2026-12-18 · name **Sightroute**
 
 ## 1. Intent and why
 
@@ -216,8 +216,12 @@ docs/                Specs, architecture, release process, account setup guide f
   - When "fewest cameras" can't reach zero, the route card says so: "3 cameras can't be avoided on this trip".
 - **Foldables.** Adaptive layouts by window size, and keeping clear of the hinge, are required for 0.1. Hinge-posture effects and Duo vertical controls are best-effort. If Expo can't reach the iOS 27.1 APIs yet, they won't block TestFlight.
 
-## 11. Open for the owner
+## 11. Owner decisions (2026-12-18)
 
-- App name: three checked candidates to choose from.
-- Donation platform: Ko-fi or GitHub Sponsors.
-- Support email shown on the store listings and support page.
+- **Name:** Sightroute. App IDs: iOS bundle ID `app.sightroute`, Android package `app.sightroute`. These are permanent after the first store upload. A bundle ID doesn't require owning the domain.
+- **Developer accounts:** organization (owner's LLC) for both Apple and Google. That needs a D-U-N-S number, which can take weeks, so it's on the critical path for TestFlight. It also exempts Google Play from the 12-tester / 14-day rule.
+- **Cost:** $0 to start. Accept Stadia Starter ($20/month) at launch if the free plan doesn't qualify.
+- **Domain:** deferred until the owner has tested the app. Until then, the site, privacy policy and dataset live on GitHub Pages. Store listing URLs can be changed later. Keep the repo name for now (renaming mid-build risks breaking tooling); revisit at launch.
+- **Devices:** the owner has an iPhone Duo and no Android device. Android is verified on emulators, plus volunteer testers later.
+- **Avoid option** is named **Privacy route**: "a route with no plate-reader cameras". By default it avoids ALPR. A setting, "Also avoid speed & red-light cameras", is off by default; speed and red-light cameras always alert. (Builder's call; keeps review risk low while honoring the "no cameras" intent.)
+- **Still open (not blocking):** donation platform; support email (placeholder until decided).
