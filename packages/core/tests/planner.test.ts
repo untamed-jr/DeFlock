@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinationPoint } from '../src/geo';
+import { destinationPoint, haversineMeters } from '../src/geo';
 import { MAX_EXCLUDE_LOCATIONS, NoRouteError, planRoutes } from '../src/planner';
 import { CameraIndex } from '../src/spatial';
 import type { Camera, LatLng, Route, RouteProvider, RouteRequest } from '../src/types';
@@ -33,8 +33,9 @@ function fakeProvider(
   };
 }
 
-const excludes = (r: RouteRequest, c: Camera): boolean =>
-  (r.excludeLocations ?? []).some((p: LatLng) => p.lat === c.lat && p.lon === c.lon);
+/** True when the request excludes a point within 1 m of `c` (the planner sends on-road points). */
+const excludes = (r: RouteRequest, c: LatLng): boolean =>
+  (r.excludeLocations ?? []).some((p: LatLng) => haversineMeters(p, c) < 1);
 
 describe('planRoutes', () => {
   it('returns a camera-free alternate within the cap', async () => {
@@ -132,10 +133,10 @@ describe('planRoutes', () => {
     );
     expect(provider.calls).toHaveLength(2);
     expect(provider.calls[1]).toMatchObject({ alternates: 2 });
-    expect(provider.calls[1]?.excludeLocations).toEqual([
-      { lat: 1, lon: 1 },
-      { lat: c1.lat, lon: c1.lon },
-    ]);
+    const sent = provider.calls[1]?.excludeLocations ?? [];
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toEqual({ lat: 1, lon: 1 });
+    expect(haversineMeters(sent[1]!, c1)).toBeLessThan(1);
     expect(plan.routes.find((r) => r.id === plan.recommendedId)?.summary).toBe('around');
     expect(plan.avoidedCount).toBe(1);
     expect(plan.unavoidableCount).toBe(0);
@@ -307,7 +308,7 @@ describe('planRoutes', () => {
     expect(provider.calls[1]?.excludeLocations).toHaveLength(30);
     const third = provider.calls[2]?.excludeLocations ?? [];
     expect(third).toHaveLength(MAX_EXCLUDE_LOCATIONS);
-    for (const c of bCams) expect(third).toContainEqual({ lat: c.lat, lon: c.lon });
+    for (const c of bCams) expect(excludes({ ...req, excludeLocations: third }, c)).toBe(true);
     expect(plan.routes.find((r) => r.id === plan.recommendedId)?.summary).toBe('C');
     expect(plan.avoidedCount).toBe(30);
   });
@@ -392,5 +393,20 @@ describe('planRoutes', () => {
       { privacy: false, avoidTypes: ['alpr'] },
     );
     expect(fastest.degraded).toBeUndefined();
+  });
+  it('excludes the point on the route beside an off-road camera, not the camera itself', async () => {
+    // The camera is mapped 20 m east of the road. A router snaps an excluded point to the nearest
+    // road, so the raw position would block a side road and leave this one open.
+    const cam = camOn('c1', 20, 1000);
+    const onRoad = destinationPoint(O, 0, 1000);
+    const provider = fakeProvider((r) =>
+      excludes(r, onRoad) ? [lane('around', 300, 660)] : [lane('fast', 0, 600)],
+    );
+    const plan = await planRoutes(provider, req, new CameraIndex([cam]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+    });
+    expect(plan.routes.find((r) => r.id === plan.recommendedId)?.summary).toBe('around');
+    expect(plan.unavoidableCount).toBe(0);
   });
 });

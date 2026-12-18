@@ -36,6 +36,10 @@ const TRIPS: { name: string; from: LatLng; to: LatLng }[] = [
 ];
 
 const fmt = (p: LatLng): string => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+const parse = (s: string): LatLng => {
+  const [lat, lon] = s.split(',').map(Number);
+  return { lat: lat!, lon: lon! };
+};
 
 let calls = 0;
 let INDEX: CameraIndex | undefined;
@@ -60,7 +64,10 @@ const provider: RouteProvider = {
       console.log(
         `    -> ${hits.length} camera(s): ` +
           hits
-            .map((h) => `${fmt(h.camera)}${excluded.has(fmt(h.camera)) ? ' [WAS EXCLUDED]' : ''}`)
+            .map(
+              (h) =>
+                `${fmt(h.camera)}${[...excluded].some((p) => haversineMeters(parse(p), h.camera) < 30) ? ' [EXCLUDED NEARBY]' : ''}`,
+            )
             .join('; '),
       );
     }
@@ -102,26 +109,20 @@ async function main(): Promise<void> {
     console.log(`\n== ${trip.name}`);
     calls = 0;
     const req: RouteRequest = { origin: trip.from, destination: trip.to };
-    const plan = await planRoutes(provider, req, index, { privacy: true, avoidTypes: ['alpr'] });
-    console.log(
-      `  plan: ${plan.routes.length} route(s), baseline ${plan.baselineCameraCount}, ` +
-        `recommended has ${plan.unavoidableCount}, degraded=${plan.degraded ?? false}`,
-    );
-    const rec = plan.routes.find((r) => r.id === plan.recommendedId)!;
-    describeHits('recommended', rec, index);
-
-    // Hypothesis check: exclude the cameras' projections onto the road instead of the raw points.
-    const hits = camerasOnRoute(rec.shape, index, { types: ['alpr'] });
-    if (hits.length > 0) {
-      const onRoad = hits.map((h) => {
-        const a = rec.shape[h.shapeIndex]!;
-        const b = rec.shape[Math.min(h.shapeIndex + 1, rec.shape.length - 1)]!;
-        return projectToSegment(h.camera, a, b).point;
+    for (const maxRounds of [3, 6]) {
+      console.log(`  -- maxRounds ${maxRounds}`);
+      calls = 0;
+      const plan = await planRoutes(provider, req, index, {
+        privacy: true,
+        avoidTypes: ['alpr'],
+        maxRounds,
       });
-      console.log('  -- retry excluding on-road points (plus raw camera points)');
-      const raw = hits.map((h) => ({ lat: h.camera.lat, lon: h.camera.lon }));
-      const routes = await provider.route({ ...req, excludeLocations: [...onRoad, ...raw] });
-      if (routes[0]) describeHits('on-road excluded', routes[0], index);
+      console.log(
+        `  plan: ${plan.routes.length} route(s), baseline ${plan.baselineCameraCount}, ` +
+          `recommended has ${plan.unavoidableCount}, degraded=${plan.degraded ?? false}`,
+      );
+      const rec = plan.routes.find((r) => r.id === plan.recommendedId)!;
+      describeHits('recommended', rec, index);
     }
   }
 }

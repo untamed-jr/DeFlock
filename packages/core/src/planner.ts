@@ -1,3 +1,4 @@
+import { projectToSegment } from './geo';
 import { encodePolyline } from './polyline';
 import { camerasOnRoute, type RouteCameraHit } from './match';
 import type { CameraIndex } from './spatial';
@@ -69,7 +70,8 @@ function shapeKey(r: Route): string {
  *
  * 1. Requests the route with 2 alternates and scores each by its avoid-type cameras.
  * 2. In privacy mode, while the best route within the cap still has cameras, re-requests with
- *    the cameras on the routes within the cap added to `excludeLocations` (cumulative; capped at
+ *    the cameras on the routes within the cap added to `excludeLocations` as the points on each
+ *    route beside them (see `onRoadPoint`; cumulative; capped at
  *    50 with the user's own exclusions first, then the current best route's cameras, then other
  *    routes', then earlier rounds'), up to `maxRounds` times. Stops early when a camera-free route is found or
  *    there is nothing new to exclude.
@@ -154,7 +156,7 @@ export async function planRoutes(
         ...withinCap()
           .filter((r) => r !== best)
           .sort(byCameras),
-      ].flatMap((r) => r.hits.map((h) => ({ lat: h.camera.lat, lon: h.camera.lon })));
+      ].flatMap((r) => r.hits.map((h) => onRoadPoint(r, h)));
       const next = mergeExcludes(userExcludes, onRoutes, excluded);
       const prior = new Set([...userExcludes, ...excluded].map(locKey));
       if (next.every((p) => prior.has(locKey(p)))) break; // nothing new to exclude
@@ -208,4 +210,17 @@ function mergeExcludes(user: LatLng[], current: LatLng[], earlier: LatLng[]): La
     out.push(p);
   }
   return out;
+}
+
+/**
+ * The point on `route`'s line beside the camera of `hit`. Routers snap an excluded point to the
+ * nearest road, and cameras are often mapped a few meters to the side of the road they watch (on a
+ * pole, a sidewalk or a corner), so excluding the camera's own position can block a side road or
+ * cross street and leave the road the route actually takes open. The projection lies on that road.
+ */
+function onRoadPoint(route: Route, hit: RouteCameraHit): LatLng {
+  const a = route.shape[hit.shapeIndex];
+  const b = route.shape[Math.min(hit.shapeIndex + 1, route.shape.length - 1)];
+  if (!a || !b) return { lat: hit.camera.lat, lon: hit.camera.lon };
+  return projectToSegment(hit.camera, a, b).point;
 }
