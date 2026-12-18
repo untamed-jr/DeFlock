@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/untamed-jr/sightroute/compare/v0.1.0...v0.2.0) (2026-12-18)
+
+
+### Features
+
+* **brand:** replace the eye mark with the shield-and-eye logo ([3c5ee91](https://github.com/untamed-jr/sightroute/commit/3c5ee91e9dc80a0002bfb29dfa570c2449037a8d))
+* **mobile:** credit Geoapify next to routes and search results ([e746a57](https://github.com/untamed-jr/sightroute/commit/e746a57848b215774bc53d3e4cdcd92b58bdd675))
+* **relay:** switch the upstream to Geoapify ([403110b](https://github.com/untamed-jr/sightroute/commit/403110b930cca46e0f7e51840521e7a88813ec7e))
+
+
+### Bug Fixes
+
+* **core:** avoid cameras at their point on the route, not their mapped spot ([c3fdc13](https://github.com/untamed-jr/sightroute/commit/c3fdc135ed5276401b295d722e10410c3dd90934))
+* **core:** search up to six avoidance rounds for a Privacy route ([36499ac](https://github.com/untamed-jr/sightroute/commit/36499acd5796c28f5c98cc1f198ce4677ed17e3f))
+* **mobile:** stop saying searches are never stored ([45d251c](https://github.com/untamed-jr/sightroute/commit/45d251cd8a094ef7fdc74e8d9abbea42bf1ca07b))
+* **relay:** read Geoapify distance units regardless of case ([802153a](https://github.com/untamed-jr/sightroute/commit/802153a62ad5a4ad46e3180d79ec19c8545c1b1f))
+
 ## 0.1.0 (2026-12-18)
 
 
