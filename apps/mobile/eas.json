@@ -24,7 +24,10 @@
         "track": "internal",
         "releaseStatus": "draft"
       },
-      "ios": {}
+      "ios": {
+        "ascAppId": "6848989187",
+        "appleTeamId": "33T57SC7TM"
+      }
     }
   }
 }

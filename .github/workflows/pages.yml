@@ -4,9 +4,10 @@
 # Design notes:
 # - A Pages deploy replaces the whole site, so EVERY run rebuilds site/data/ from
 #   OpenStreetMap. Deploying site/ alone would take the dataset offline.
-# - If the Overpass query still fails after the tool's own retries, or returns fewer than
-#   MIN_CAMERAS cameras (a sign of a partial or empty answer), the build job fails, nothing
-#   is deployed, and the previous deployment stays live.
+# - The tool tries the main Overpass instance and two mirrors in turn. If every attempt
+#   fails, or the answer has fewer than MIN_CAMERAS cameras (a sign of a partial or empty
+#   answer), the site is published with the snapshot bundled with the app instead, after
+#   checking it against its manifest. The site and dataset URL never go missing.
 # - The nightly schedule lives only in camera-data.yml, which calls this workflow
 #   (workflow_call). Overpass is therefore queried once per night, not twice.
 # - The dataset is also kept as a plain artifact (camera-data) for inspection.
