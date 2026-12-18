@@ -141,8 +141,13 @@ the Android items need a tester or an emulator with mock locations.
   job, which may add delay. If alerts turn out late, the fix is native: deliver fixes from the
   service directly instead of through a job.
 - Android 13+: the notification is only visible in the drawer if `POST_NOTIFICATIONS` has been
-  granted at runtime. The service runs either way. Nothing in the app requests that permission
-  yet.
+  granted at runtime. The service runs either way. When a trip's foreground service has started
+  (navigation or Drive), `src/nav/notificationPermission.ts` checks the permission with
+  `PermissionsAndroid` and asks for it if needed. It asks only after the location prompt has
+  been answered, never waits for the answer or delays the trip, stores nothing about it, and
+  does nothing on iOS or below API 33. Check on a device that the notification appears once the
+  permission is granted mid-trip, and that the request is not dropped while the location
+  prompt is up.
 - Android 15+: playing the chime from the background relies on the location foreground service
   counting as a visible app for audio focus.
 - Both: behavior when the OS kills the app mid-trip for memory. Expected: location stops (iOS
