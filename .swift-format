@@ -2,6 +2,7 @@
   "version": 1,
   "lineLength": 100,
   "indentation": { "spaces": 2 },
+  "indentConditionalCompilationBlocks": false,
   "maximumBlankLines": 1,
   "respectsExistingLineBreaks": true
 }
