@@ -29,6 +29,7 @@ import {
   countNearby,
   needsRefeed,
   selectViewport,
+  WEDGE_MIN_ZOOM,
   type ViewportSelection,
 } from './cameraFeatures';
 import { LayersSheet } from './LayersSheet';
@@ -83,6 +84,7 @@ export function MapScreen() {
   const [following, setFollowing] = useState(false);
   const [selected, setSelected] = useState<Camera | null>(null);
   const [layersOpen, setLayersOpen] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
   const centeredOnUser = useRef(false);
 
   // Feed the layer only the cameras around the view, and only when the view leaves that area.
@@ -111,12 +113,12 @@ export function MapScreen() {
     [position, view?.zoom],
   );
 
-  // Follow the user once their first position arrives.
+  // Follow the user once their first position arrives and the map can move.
   useEffect(() => {
-    if (!position || centeredOnUser.current) return;
+    if (!mapReady || !position || centeredOnUser.current || !cameraRef.current) return;
     centeredOnUser.current = true;
     showUser(USER_ZOOM);
-  }, [position, showUser]);
+  }, [mapReady, position, showUser]);
 
   const onViewState = (state: ViewState) =>
     setView({ bbox: bboxFromBounds(state.bounds), zoom: state.zoom });
@@ -162,6 +164,7 @@ export function MapScreen() {
         compassPosition={{ top: edge.top + 128, right: edge.right + side }}
         tintColor={colors.accent}
         onDidFinishLoadingMap={() => {
+          setMapReady(true);
           mapRef.current
             ?.getViewState()
             .then(onViewState)
@@ -184,6 +187,7 @@ export function MapScreen() {
             cameras={feed.selection.cameras}
             aggregates={feed.selection.aggregates}
             visibleTypes={types}
+            showWedges={(view?.zoom ?? 0) >= WEDGE_MIN_ZOOM - 0.5}
             onPress={selectCamera}
             onPressCluster={zoomInAt}
           />

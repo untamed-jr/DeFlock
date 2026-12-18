@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 
 import { useCameraDataStatus, type CameraDataStatus } from '../state/cameraData';
-import { loadCameras, refreshCameras, type LoadedCameras } from './cameras';
+import { loadCameras, refreshCameras, type CurrentDataset, type LoadedCameras } from './cameras';
 
 /**
  * CONTRACT (implemented by Task 9 — map home & camera data).
@@ -28,10 +28,10 @@ export const useCameraIndexStore = create<CameraIndexState>(() => INITIAL_STATE)
 
 let started: Promise<void> | null = null;
 let refreshing: Promise<void> | null = null;
-let currentSha256: string | undefined;
+let current: CurrentDataset = {};
 
 function publish(loaded: LoadedCameras): void {
-  currentSha256 = loaded.sha256;
+  current = { sha256: loaded.sha256, generatedAt: loaded.generatedAt };
   useCameraIndexStore.setState({
     index: new CameraIndex(loaded.cameras),
     cameras: loaded.cameras,
@@ -67,7 +67,7 @@ export function refreshCameraData({ manual = false }: { manual?: boolean } = {})
   if (manual) useCameraDataStatus.setState({ status: 'loading' });
   refreshing = (async () => {
     try {
-      const fresh = await refreshCameras(currentSha256);
+      const fresh = await refreshCameras(current);
       if (fresh) publish(fresh);
       else if (manual) useCameraDataStatus.setState({ status: settledStatus() });
     } catch {
@@ -116,6 +116,6 @@ export function useCameraIndex(): CameraIndexState {
 export function resetCameraDataForTests(): void {
   started = null;
   refreshing = null;
-  currentSha256 = undefined;
+  current = {};
   useCameraIndexStore.setState(INITIAL_STATE, true);
 }

@@ -32,6 +32,11 @@ export interface CameraLayerProps {
    * feeding every camera would be slow.
    */
   aggregates?: readonly CameraPointFeature[];
+  /**
+   * Build direction wedges. They only show from `WEDGE_MIN_ZOOM`, so turn this off when zoomed
+   * out to keep invisible polygons off the bridge. Default true.
+   */
+  showWedges?: boolean;
   /** Prefix for source and layer ids, when more than one camera layer is on a map. */
   id?: string;
 }
@@ -47,6 +52,7 @@ export function CameraLayer({
   onPress,
   onPressCluster,
   aggregates,
+  showWedges = true,
   id = 'cameras',
 }: CameraLayerProps) {
   const { colors } = useTheme();
@@ -58,7 +64,10 @@ export function CameraLayer({
     if (aggregates?.length) collection.features.push(...aggregates);
     return collection;
   }, [cameras, visibleTypes, aggregates]);
-  const wedges = useMemo(() => cameraWedgeFeatures(cameras, visibleTypes), [cameras, visibleTypes]);
+  const wedges = useMemo(
+    () => cameraWedgeFeatures(showWedges ? cameras : [], visibleTypes),
+    [cameras, visibleTypes, showWedges],
+  );
 
   const handlePress = (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
     const feature = event.nativeEvent.features[0];

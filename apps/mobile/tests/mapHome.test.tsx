@@ -54,8 +54,21 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     }));
     return React.createElement(View, { ...props, testID: 'maplibre-camera' });
   };
+  const MapView = passthrough('maplibre-map');
+  const Map = ({ ref, ...props }: MockProps & { ref?: import('react').Ref<unknown> }) => {
+    React.useImperativeHandle(ref, () => ({
+      getViewState: async () => ({
+        bounds: [-122.44, 37.76, -122.4, 37.79],
+        zoom: 14,
+        center: [-122.42, 37.775],
+        bearing: 0,
+        pitch: 0,
+      }),
+    }));
+    return React.createElement(MapView, props);
+  };
   return {
-    Map: passthrough('maplibre-map'),
+    Map,
     Camera,
     GeoJSONSource: passthrough('source'),
     Layer: passthrough('layer'),
@@ -123,6 +136,13 @@ async function setWindow(width: number, height: number) {
   });
 }
 
+/** Simulates MapLibre finishing its first load. */
+async function loadMap() {
+  await act(async () => {
+    fireEvent(screen.getByTestId('map-view'), 'didFinishLoadingMap', { nativeEvent: null });
+  });
+}
+
 /** Simulates MapLibre reporting the visible region. */
 async function moveMap(bounds: [number, number, number, number], zoom: number) {
   await act(async () => {
@@ -165,6 +185,9 @@ describe('map home', () => {
 
   it('follows the user and shows how many cameras are within a mile', async () => {
     await render(<Home />);
+    expect(await screen.findByTestId('user-location')).toBeOnTheScreen();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    await loadMap();
 
     expect(await screen.findByLabelText('3 cameras within 1 mile')).toBeOnTheScreen();
     expect(screen.getByTestId('user-location')).toBeOnTheScreen();
@@ -220,6 +243,10 @@ describe('map home', () => {
       .map((f) => f.properties.id)
       .sort();
     expect(ids).toEqual(['osm-n101', 'osm-n102', 'osm-n103', 'osm-n104']);
+    const wedges = screen.getByTestId('source-cameras-wedges').props.data as {
+      features: unknown[];
+    };
+    expect(wedges.features).toHaveLength(4);
 
     const stopPropagation = jest.fn();
     await act(async () => {
@@ -254,6 +281,11 @@ describe('map home', () => {
     await render(<Home />);
     await moveMap([-122.44, 37.76, -122.4, 37.79], 11);
     mockEaseTo.mockClear();
+    // Wedges only show zoomed in, so none are built here.
+    const wedges = screen.getByTestId('source-cameras-wedges').props.data as {
+      features: unknown[];
+    };
+    expect(wedges.features).toHaveLength(0);
 
     await act(async () => {
       fireEvent(screen.getByTestId('source-cameras-points'), 'press', {

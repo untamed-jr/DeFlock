@@ -120,21 +120,34 @@ function deleteIfExists(file: File): void {
   if (file.exists) file.delete();
 }
 
+/** The dataset in use, as far as `refreshCameras` needs to know. */
+export interface CurrentDataset {
+  sha256?: string;
+  generatedAt?: string;
+}
+
 /**
- * Checks the published manifest and downloads the dataset when its SHA-256 differs from
- * `currentSha256`. The download is verified against the manifest and decoded before it replaces
- * the cache, so a partial or corrupt file is never used.
+ * Checks the published manifest and downloads the dataset when it is a different file
+ * (SHA-256) built after `current`. The download is verified against the manifest and decoded
+ * before it replaces the cache, so a partial or corrupt file is never used.
  *
  * Resolves to the new dataset, or null when the data on the device is already current.
  * Rejects on network or data errors; callers keep using what they have.
  */
 export async function refreshCameras(
-  currentSha256: string | undefined,
+  current: CurrentDataset,
   opts: { signal?: AbortSignal; baseUrl?: string } = {},
 ): Promise<LoadedCameras | null> {
   const baseUrl = opts.baseUrl ?? dataBaseUrl();
   const manifest = await fetchManifest(baseUrl, opts.signal);
-  if (manifest.sha256 === currentSha256) return null;
+  if (manifest.sha256 === current.sha256) return null;
+  // An older published build (the app shipped a newer snapshot) is never worth 7 MB.
+  if (
+    current.generatedAt !== undefined &&
+    !(Date.parse(manifest.generatedAt) > Date.parse(current.generatedAt))
+  ) {
+    return null;
+  }
 
   const dir = cacheDir();
   dir.create({ intermediates: true, idempotent: true });

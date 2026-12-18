@@ -129,6 +129,7 @@ jest.mock('../src/data/bundledSnapshot', () => {
 });
 
 const BASE = 'https://data.example/data';
+const BUNDLED_CURRENT = { sha256: sha(BUNDLED_TEXT), generatedAt: '2026-12-01T00:00:00.000Z' };
 const NEW_CAMERAS = [
   cam('osm-n1', 40, -75),
   cam('osm-n2', 40.001, -75.001),
@@ -214,7 +215,15 @@ describe('loadCameras', () => {
 describe('refreshCameras', () => {
   it('skips the download when the published sha256 matches the data in use', async () => {
     serveManifest(manifestFor(BUNDLED_TEXT, '2026-12-01T00:00:00.000Z', 2));
-    expect(await refreshCameras(sha(BUNDLED_TEXT))).toBeNull();
+    expect(await refreshCameras(BUNDLED_CURRENT)).toBeNull();
+    expect(mockDownloads).toEqual([]);
+  });
+
+  it('skips a published build older than the data in use', async () => {
+    const OLD_TEXT = JSON.stringify(encodeDataset([cam('osm-n9', 1, 1)], '2026-11-01T00:00:00Z'));
+    serveManifest(manifestFor(OLD_TEXT, '2026-11-01T00:00:00.000Z', 1));
+    mockDownloadBodies.set(`${BASE}/cameras.v1.json`, OLD_TEXT);
+    expect(await refreshCameras(BUNDLED_CURRENT)).toBeNull();
     expect(mockDownloads).toEqual([]);
   });
 
@@ -222,7 +231,7 @@ describe('refreshCameras', () => {
     serveManifest(manifestFor(NEW_TEXT, '2026-12-17T00:00:00.000Z', 3));
     mockDownloadBodies.set(`${BASE}/cameras.v1.json`, NEW_TEXT);
 
-    const fresh = await refreshCameras(sha(BUNDLED_TEXT));
+    const fresh = await refreshCameras(BUNDLED_CURRENT);
 
     expect(fresh?.source).toBe('download');
     expect(fresh?.cameras).toHaveLength(3);
@@ -237,7 +246,7 @@ describe('refreshCameras', () => {
     serveManifest(manifestFor(NEW_TEXT, '2026-12-17T00:00:00.000Z', 3));
     mockDownloadBodies.set(`${BASE}/cameras.v1.json`, `${NEW_TEXT} `);
 
-    await expect(refreshCameras(sha(BUNDLED_TEXT))).rejects.toThrow(/does not match/);
+    await expect(refreshCameras(BUNDLED_CURRENT)).rejects.toThrow(/does not match/);
     expect(mockFiles.has('file:///cache/camera-data/cameras.v1.json')).toBe(false);
     expect(mockFiles.has('file:///cache/camera-data/cameras.v1.json.download')).toBe(false);
     expect((await loadCameras()).source).toBe('bundled');
@@ -245,7 +254,7 @@ describe('refreshCameras', () => {
 
   it('rejects a malformed manifest', async () => {
     serveManifest({ version: 1, sha256: 'nope' });
-    await expect(refreshCameras(undefined)).rejects.toThrow(/manifest/);
+    await expect(refreshCameras({})).rejects.toThrow(/manifest/);
   });
 });
 

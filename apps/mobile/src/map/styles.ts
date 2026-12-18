@@ -84,13 +84,23 @@ const CLUSTER_LABEL: ExpressionSpecification = [
   ['to-string', ['get', 'n']],
 ];
 
-/** Sums the per-type counts when the map clusters camera features. */
+function sumProperty(key: string): [ExpressionSpecification, ExpressionSpecification] {
+  return [
+    ['+', ['accumulated'], ['get', key]],
+    ['get', key],
+  ];
+}
+
+/**
+ * Sums the per-type counts when the map clusters camera features. Uses the explicit
+ * `[reduce, map]` form, which both native SDKs parse as two expressions.
+ */
 export const CLUSTER_PROPERTIES = {
-  n: ['+', ['get', 'n']],
-  a: ['+', ['get', 'a']],
-  s: ['+', ['get', 's']],
-  r: ['+', ['get', 'r']],
-} satisfies Record<string, ExpressionSpecification>;
+  n: sumProperty('n'),
+  a: sumProperty('a'),
+  s: sumProperty('s'),
+  r: sumProperty('r'),
+};
 
 export interface CameraLayerStyles {
   clusterCircle: CircleLayerSpecification['paint'];
