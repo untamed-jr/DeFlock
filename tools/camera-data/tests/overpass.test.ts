@@ -95,7 +95,7 @@ describe('fetchOverpass', () => {
     expect(calls[0]?.url).toBe(OVERPASS_ENDPOINT);
     expect(calls[0]?.headers['user-agent']).toBe(USER_AGENT);
     expect(calls[0]?.headers['user-agent']).toBe(
-      'Sightroute-data-builder (github.com/untamed-jr/DeFlock)',
+      'Sightroute-data-builder (github.com/untamed-jr/sightroute)',
     );
     expect(calls[0]?.body).toBe(`data=${encodeURIComponent('[out:json];node(1);out;')}`);
   });

@@ -10,9 +10,9 @@ import { useTheme } from '../theme/useTheme';
 
 /** External pages. Shown by label only; never display these URLs in the UI. */
 const ABOUT_LINKS = {
-  privacyPolicy: 'https://untamed-jr.github.io/DeFlock/privacy.html',
-  sourceCode: 'https://github.com/untamed-jr/DeFlock',
-  website: 'https://untamed-jr.github.io/DeFlock/',
+  privacyPolicy: 'https://untamed-jr.github.io/sightroute/privacy.html',
+  sourceCode: 'https://github.com/untamed-jr/sightroute',
+  website: 'https://untamed-jr.github.io/sightroute/',
   osmCopyright: 'https://www.openstreetmap.org/copyright',
 } as const;
 

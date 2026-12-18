@@ -16,7 +16,7 @@ export const OVERPASS_ENDPOINTS: readonly string[] = [
 ];
 
 /** Identifies us to Overpass operators, as their usage policy asks. */
-export const USER_AGENT = 'Sightroute-data-builder (github.com/untamed-jr/DeFlock)';
+export const USER_AGENT = 'Sightroute-data-builder (github.com/untamed-jr/sightroute)';
 
 /** Server-side query timeout in seconds (`[timeout:…]`). */
 export const QUERY_TIMEOUT_SECONDS = 900;

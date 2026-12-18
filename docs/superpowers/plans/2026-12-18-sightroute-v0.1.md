@@ -38,7 +38,7 @@
   - Location permission is "When In Use" only; never request "Always".
   - Only route endpoints and search text, plus map-center bias rounded to 0.01°, go through the relay.
   - Tiles come from OpenFreeMap: `https://tiles.openfreemap.org/styles/liberty` (light) and `https://tiles.openfreemap.org/styles/dark` (dark).
-  - Camera data comes from `https://untamed-jr.github.io/DeFlock/data/cameras.v1.json` (plus `manifest.json`).
+  - Camera data comes from `https://untamed-jr.github.io/sightroute/data/cameras.v1.json` (plus `manifest.json`).
 - **Data rules:**
   - US only.
   - OSM attribution "© OpenStreetMap contributors" must be visible on the map and on the About screen.
@@ -251,7 +251,7 @@ Tests:
 - `node["enforcement"="maxspeed"]` and `relation["enforcement"~"maxspeed|traffic_signals"]`: device member nodes, using the relation's type.
 - `node["highway"="traffic_signals"]["enforcement"="traffic_signals"]`
 
-Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Sightroute-data-builder (github.com/untamed-jr/DeFlock)".
+Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Sightroute-data-builder (github.com/untamed-jr/sightroute)".
 
 **Normalize:**
 

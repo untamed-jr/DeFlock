@@ -7,7 +7,7 @@ import rootPackage from '../../package.json';
 // the app has no search or routing and says so; the map and alerts still work.
 const RELAY_URL = process.env.EXPO_PUBLIC_RELAY_URL ?? '';
 const DATA_BASE_URL =
-  process.env.EXPO_PUBLIC_DATA_BASE_URL ?? 'https://untamed-jr.github.io/DeFlock/data';
+  process.env.EXPO_PUBLIC_DATA_BASE_URL ?? 'https://untamed-jr.github.io/sightroute/data';
 
 /**
  * expo-task-manager always adds the `fetch` background mode. Sightroute runs no background

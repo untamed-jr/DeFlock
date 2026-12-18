@@ -24,7 +24,7 @@ describe('about screen', () => {
     expect(screen.getByText('© OpenStreetMap contributors')).toBeTruthy();
     expect(screen.getByText(a.license)).toBeTruthy();
     expect(screen.getByText(/Apache License 2.0/)).toBeTruthy();
-    expect(screen.queryByText(/DeFlock/)).toBeNull();
+    expect(screen.queryByText(/sightroute/)).toBeNull();
   });
 
   it('opens the privacy policy and source code', async () => {
@@ -33,8 +33,8 @@ describe('about screen', () => {
     await fireEvent.press(screen.getByRole('link', { name: a.privacyPolicy }));
     await fireEvent.press(screen.getByRole('link', { name: a.sourceCode }));
     expect(openURL.mock.calls.map((c) => c[0])).toEqual([
-      'https://untamed-jr.github.io/DeFlock/privacy.html',
-      'https://github.com/untamed-jr/DeFlock',
+      'https://untamed-jr.github.io/sightroute/privacy.html',
+      'https://github.com/untamed-jr/sightroute',
     ]);
   });
 });

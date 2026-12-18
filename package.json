@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/untamed-jr/DeFlock.git"
+    "url": "https://github.com/untamed-jr/sightroute.git"
   },
   "engines": {
     "node": ">=22"

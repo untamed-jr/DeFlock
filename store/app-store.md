@@ -42,14 +42,14 @@ ship a claim the build can't keep.
 | Price              | Free                                                                                                       |               |
 | Availability       | United States only (the camera dataset and routing are US-only)                                            |               |
 | Age rating         | 4+ (answers below)                                                                                         |               |
-| Privacy policy URL | `https://untamed-jr.github.io/DeFlock/privacy.html`                                                        |               |
-| Support URL        | `https://untamed-jr.github.io/DeFlock/support.html`                                                        |               |
-| Marketing URL      | `https://untamed-jr.github.io/DeFlock/`                                                                    |               |
+| Privacy policy URL | `https://untamed-jr.github.io/sightroute/privacy.html`                                                     |               |
+| Support URL        | `https://untamed-jr.github.io/sightroute/support.html`                                                     |               |
+| Marketing URL      | `https://untamed-jr.github.io/sightroute/`                                                                 |               |
 | Copyright          | `2026 [LLC legal name]`                                                                                    |               |
 
 Apple says the support URL "must lead to actual contact information". The support page uses the
 placeholder `support@sightroute.app`. **Before submitting, replace it with an address that
-receives mail.** The `github.io/DeFlock` URLs carry the repository's name. Store URLs can be
+receives mail.** The `github.io/sightroute` URLs carry the repository's name. Store URLs can be
 changed later, so move them to the project's own domain once it exists (see
 `docs/owner-setup.md`, step 1).
 

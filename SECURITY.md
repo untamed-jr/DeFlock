@@ -7,9 +7,9 @@ security bug, and we treat it as one.
 
 **Please report privately. Do not open a public issue, discussion or pull request.**
 
-1. Go to the repository's [**Security** tab → **Advisories**](https://github.com/untamed-jr/DeFlock/security/advisories)
+1. Go to the repository's [**Security** tab → **Advisories**](https://github.com/untamed-jr/sightroute/security/advisories)
    and click **Report a vulnerability**
-   ([direct link](https://github.com/untamed-jr/DeFlock/security/advisories/new)).
+   ([direct link](https://github.com/untamed-jr/sightroute/security/advisories/new)).
 2. Describe the problem, the affected part (app, relay, data tool, website, workflows), how to
    reproduce it, and the impact you expect.
 3. Submit. Only you and the maintainers can see the report. GitHub explains the process in

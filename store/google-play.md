@@ -97,9 +97,9 @@ Count: 2,769 / 4,000.
 | Field          | Value                                                                            |
 | -------------- | -------------------------------------------------------------------------------- |
 | Email address  | `support@sightroute.app` **(placeholder: must receive mail before you publish)** |
-| Website        | `https://untamed-jr.github.io/DeFlock/`                                          |
+| Website        | `https://untamed-jr.github.io/sightroute/`                                       |
 | Phone          | Leave empty (optional)                                                           |
-| Privacy policy | `https://untamed-jr.github.io/DeFlock/privacy.html`                              |
+| Privacy policy | `https://untamed-jr.github.io/sightroute/privacy.html`                           |
 | Countries      | United States only                                                               |
 
 ## Graphics

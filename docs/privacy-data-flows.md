@@ -78,7 +78,7 @@ From `apps/mobile/app.config.ts`, checked with `expo prebuild`. Details and the 
 ## Outside the app
 
 - **App stores.** Apple and Google may give us aggregated install statistics, and crash reports from people who chose to share them with developers in their device settings. These come under Apple's and Google's own policies. We add no SDK for this.
-- **Website.** `untamed-jr.github.io/DeFlock/` is static HTML with no cookies, scripts, analytics, external fonts or third-party requests. GitHub, as host, receives visitors' IP addresses.
+- **Website.** `untamed-jr.github.io/sightroute/` is static HTML with no cookies, scripts, analytics, external fonts or third-party requests. GitHub, as host, receives visitors' IP addresses.
 - **Email.** If you email support, we receive your address and message, and use them only to reply.
 - **Donations.** Optional and handled entirely by a third-party platform (not chosen yet). We never see card details.
 

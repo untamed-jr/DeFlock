@@ -27,7 +27,7 @@ Pod::Spec.new do |s|
   s.description    = package['description']
   s.license        = package['license']
   s.author         = 'Sightroute contributors'
-  s.homepage       = 'https://github.com/untamed-jr/DeFlock'
+  s.homepage       = 'https://github.com/untamed-jr/sightroute'
   s.platforms      = {
     :ios => '16.4'
   }

@@ -25,7 +25,7 @@ The quickest and most useful contribution needs no code at all. Camera locations
 [OpenStreetMap](https://www.openstreetmap.org). If a camera is missing or wrong, fix it there and
 the nightly build picks it up (it tries three public Overpass servers and falls back to the
 snapshot bundled with the app if all are down). The
-["Missing or incorrect camera" issue form](https://github.com/untamed-jr/DeFlock/issues/new?template=camera_data.yml)
+["Missing or incorrect camera" issue form](https://github.com/untamed-jr/sightroute/issues/new?template=camera_data.yml)
 explains the tags we read.
 
 ## Setting up
@@ -33,8 +33,8 @@ explains the tags we read.
 You need **Node 22** (see `.nvmrc`; `nvm use` picks it up) and npm 10 or later.
 
 ```bash
-git clone https://github.com/untamed-jr/DeFlock.git
-cd DeFlock
+git clone https://github.com/untamed-jr/sightroute.git
+cd sightroute
 npm ci            # installs every workspace
 npm run check     # format check, lint, typecheck and tests: must pass before you push
 ```
@@ -120,7 +120,7 @@ The template repeats this:
 
 ## Reporting bugs and security issues
 
-- Bugs and ideas: [open an issue](https://github.com/untamed-jr/DeFlock/issues/new/choose).
+- Bugs and ideas: [open an issue](https://github.com/untamed-jr/sightroute/issues/new/choose).
   Never post your home address or a screenshot that shows where you live.
 - Security or privacy vulnerabilities: report privately as described in [SECURITY.md](SECURITY.md).
 
