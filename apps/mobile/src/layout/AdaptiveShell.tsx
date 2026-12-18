@@ -35,6 +35,10 @@ function panelStyle(frame: PanelFrame): ViewStyle {
  * - a vertical hinge: the map on one side and the panel on the other;
  * - tabletop (horizontal hinge): the map above the fold and the panel below.
  * Nothing is placed inside the hinge rect.
+ *
+ * Frames are computed in window coordinates (the hinge rect's space), so mount the shell
+ * full-window at the window origin: no header, safe-area padding or margin around it. Apply
+ * safe-area insets inside `map` and `panel` instead.
  */
 export function AdaptiveShell({ map, panel, panelVisible = true }: AdaptiveShellProps) {
   const window = useWindowDimensions();

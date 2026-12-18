@@ -17,6 +17,10 @@ existed), `requireOptionalNativeModule('FoldPosture')` returns `null` and the ho
 `{ posture: 'unknown' }`. Layout then adapts from window size alone. Native payloads are validated
 in `parseFoldPosture`; anything malformed becomes `unknown`.
 
+`AdaptiveShell` computes its frames in window coordinates, the same space as the hinge rect. Mount
+it full-window at the window origin (no router header, safe-area padding or margin around it) and
+apply safe-area insets inside `map` and `panel`; otherwise the frames shift relative to the hinge.
+
 ## Linking
 
 Nothing to configure. Expo autolinking scans the app's `modules/` directory for packages with an
