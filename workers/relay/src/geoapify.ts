@@ -377,8 +377,12 @@ export function geoapifyRouteToValhalla(text: string, id?: string): UpstreamResu
     need(isObject(result) && Array.isArray(result.legs) && result.legs.length > 0, null);
     const r = result as Json & { legs: unknown[] };
     need(isFiniteNumber(r.distance) && isFiniteNumber(r.time), null);
+    // The spec's enum is lowercase, but the docs' prose says "Miles" or "Meters": compare without
+    // case, and fall back to the requested system when the value is neither.
+    const distanceUnits =
+      typeof r.distance_units === 'string' ? r.distance_units.toLowerCase() : undefined;
     const miles =
-      r.distance_units === 'miles' || (r.distance_units === undefined && r.units === 'imperial');
+      distanceUnits === 'miles' || (distanceUnits !== 'meters' && r.units === 'imperial');
     const toTripUnits = (d: number): number => (miles ? d : d / 1000);
     const geometry = Array.isArray(r.geometry) ? r.geometry : [];
 

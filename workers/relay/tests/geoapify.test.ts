@@ -295,14 +295,14 @@ describe('route response', () => {
     expect(r!.summary).toBe('Stockton Street, Post Street');
   });
 
-  it('keeps miles as miles (imperial requests)', async () => {
+  function imperialResult(distanceUnits: string | undefined): unknown {
     const result = routeFixture.results[0]!;
-    const imperial = {
+    return {
       results: [
         {
           ...result,
           units: 'imperial',
-          distance_units: 'miles',
+          distance_units: distanceUnits,
           distance: 0.298,
           legs: result.legs.map((leg) => ({
             ...leg,
@@ -312,11 +312,29 @@ describe('route response', () => {
         },
       ],
     };
-    const json = (await (await routeThrough(imperial)).json()) as { trip: { units: string } };
-    expect(json.trip.units).toBe('miles');
-    const [r] = parseValhallaResponse(json);
-    expect(r!.distanceMeters).toBeCloseTo(0.298 * 1609.344, 6);
-    expect(r!.maneuvers[1]!.lengthMeters).toBeCloseTo(175, 6);
+  }
+
+  // The OpenAPI enum says "miles"; the docs' prose says "Miles". Missing or unknown values fall
+  // back to the unit system Geoapify reports.
+  for (const distanceUnits of ['miles', 'Miles', undefined]) {
+    it(`keeps miles as miles (imperial, distance_units ${String(distanceUnits)})`, async () => {
+      const res = await routeThrough(imperialResult(distanceUnits));
+      const json = (await res.json()) as { trip: { units: string } };
+      expect(json.trip.units).toBe('miles');
+      const [r] = parseValhallaResponse(json);
+      expect(r!.distanceMeters).toBeCloseTo(0.298 * 1609.344, 6);
+      expect(r!.maneuvers[1]!.lengthMeters).toBeCloseTo(175, 6);
+    });
+  }
+
+  it('reads "Meters" as meters whatever the unit system says', async () => {
+    const result = routeFixture.results[0]!;
+    const res = await routeThrough({
+      results: [{ ...result, units: 'imperial', distance_units: 'Meters' }],
+    });
+    const json = (await res.json()) as { trip: { units: string } };
+    expect(json.trip.units).toBe('kilometers');
+    expect(parseValhallaResponse(json)[0]!.distanceMeters).toBeCloseTo(480, 6);
   });
 
   it('keeps every leg, with maneuver indexes that core offsets onto the whole shape', async () => {
