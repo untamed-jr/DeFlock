@@ -38,7 +38,7 @@ Every response carries `cache-control: no-store` and no CORS headers. The relay 
 
 What reaches the upstream, and nothing more:
 
-- **Routes:** the waypoints (`lat`, `lon`, `type`, `heading`, `heading_tolerance`, `radius`, `preferred_side`), `exclude_locations` (same fields) and the routing options (`costing`, `costing_options`, `exclude_polygons`, `alternates`, `units`, `language`, `directions_type`, `directions_options`, `date_time`, `format`, `shape_format`, `id`). Other keys, and waypoint labels such as `name` or `street`, are dropped. Route points keep full precision, because they are the trip itself.
+- **Routes:** the waypoints (`lat`, `lon`, `type`, `heading`, `heading_tolerance`, `radius`, `preferred_side`), `exclude_locations` (same fields) and the routing options (`costing`, `exclude_polygons`, `alternates`, `units`, `language`, `directions_type`, `format`, `shape_format`). `directions_options` is rebuilt from its `units` (`miles` or `kilometers`) and `language` (a language tag such as `en-US`); `id` is kept only when it is a short label of letters, digits, `-` and `_`. `costing_options`, `date_time`, other keys, and waypoint labels such as `name` or `street` are dropped. Route points keep full precision, because they are the trip itself.
 - **Search:** `text`, the map-center bias rounded to 0.01°, and `boundary.country=US`. Other query parameters are dropped.
 - **Reverse:** the point, rounded to 0.0001°, and `boundary.country=US`.
 - **Always:** the relay's own `api_key`, and the headers `accept` (and `content-type` on routes). Nothing else.

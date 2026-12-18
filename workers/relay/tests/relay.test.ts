@@ -426,6 +426,82 @@ describe('route', () => {
     expect(JSON.stringify(sent)).not.toContain('Home');
   });
 
+  /** Forwards a route body and returns what reached the upstream. */
+  async function forwarded(body: unknown): Promise<Record<string, unknown>> {
+    fetchMock.mockClear();
+    const res = await worker.fetch(
+      req('/v1/route', { method: 'POST', body: JSON.stringify(body) }),
+      makeEnv(),
+    );
+    expect(res.status).toBe(200);
+    return JSON.parse(String(upstreamCall().init.body)) as Record<string, unknown>;
+  }
+
+  it('forwards everything the app sends, unchanged', async () => {
+    // What @sightroute/core's buildValhallaRequest makes for a Privacy reroute with a heading.
+    const app = {
+      locations: [
+        { lat: 37.774929, lon: -122.419416, type: 'break', heading: 272, heading_tolerance: 60 },
+        { lat: 37.791, lon: -122.33, type: 'via' },
+        { lat: 37.804363, lon: -122.271111, type: 'break' },
+      ],
+      costing: 'auto',
+      units: 'kilometers',
+      language: 'en-US',
+      directions_options: { units: 'kilometers', language: 'en-US' },
+      id: 'sightroute',
+      alternates: 2,
+      exclude_locations: [{ lat: 37.78, lon: -122.41 }],
+    };
+    expect(await forwarded(app)).toEqual(app);
+  });
+
+  it('drops costing_options and date_time, which the app never sends', async () => {
+    const sent = await forwarded({
+      ...ROUTE_BODY,
+      costing_options: { auto: { use_highways: 0, device_id: 'abc' } },
+      date_time: { type: 1, value: '2026-12-18T08:00' },
+    });
+    expect(sent).not.toHaveProperty('costing_options');
+    expect(sent).not.toHaveProperty('date_time');
+  });
+
+  it('keeps id only when it is a short plain string', async () => {
+    expect((await forwarded({ ...ROUTE_BODY, id: 'sightroute' })).id).toBe('sightroute');
+    expect((await forwarded({ ...ROUTE_BODY, id: 'route_1-b' })).id).toBe('route_1-b');
+    for (const id of [42, { user: 'me' }, ['a'], '', 'x'.repeat(65), 'me@example.com', 'a b']) {
+      expect(await forwarded({ ...ROUTE_BODY, id }), JSON.stringify(id)).not.toHaveProperty('id');
+    }
+  });
+
+  it('rebuilds directions_options from its units and language only', async () => {
+    const sent = await forwarded({
+      ...ROUTE_BODY,
+      directions_options: {
+        units: 'miles',
+        language: 'en-US',
+        narrative: { nested: true },
+        device_id: 'abc',
+      },
+    });
+    expect(sent.directions_options).toEqual({ units: 'miles', language: 'en-US' });
+
+    const bad = await forwarded({
+      ...ROUTE_BODY,
+      directions_options: { units: 'furlongs', language: { evil: 1 } },
+    });
+    expect(bad).not.toHaveProperty('directions_options');
+    for (const value of ['miles', ['miles'], null, 7]) {
+      const sent2 = await forwarded({ ...ROUTE_BODY, directions_options: value });
+      expect(sent2, JSON.stringify(value)).not.toHaveProperty('directions_options');
+    }
+    const lang = await forwarded({
+      ...ROUTE_BODY,
+      directions_options: { language: 'en-US; drop table' },
+    });
+    expect(lang).not.toHaveProperty('directions_options');
+  });
+
   it('uses ROUTE_URL when set', async () => {
     await worker.fetch(
       req('/v1/route', { method: 'POST', body: JSON.stringify(ROUTE_BODY) }),
