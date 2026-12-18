@@ -1,0 +1,183 @@
+# Architecture
+
+A summary of how Sightroute is built. The full reasoning is in the
+[design spec](superpowers/specs/2026-12-18-camera-aware-navigation-app-design.md) and the
+[v0.1 plan](superpowers/plans/2026-12-18-sightroute-v0.1.md). Where this page and the plan
+disagree, the plan's interface blocks win, and this page should be fixed.
+
+## Principles that shape the design
+
+1. **Compute on the phone.** Camera matching, alerts, off-route detection and route scoring run
+   on the device, so the user's live location never has to leave it.
+2. **Send as little as possible.** Only route endpoints, search text and a map-center bias rounded
+   to 0.01° go out, through a relay that keeps nothing.
+3. **Keep working when the network doesn't.** The map's camera layer and alerts run from a
+   bundled or cached dataset; only routing and search need the relay.
+4. **Don't lock in a provider.** The relay speaks the Valhalla and Pelias API shapes, so Stadia
+   Maps can be swapped for self-hosted Valhalla.
+5. **Thin UI over tested logic.** Everything that can be pure TypeScript lives in `packages/core`
+   with unit tests. The app is a UI over it.
+
+## Monorepo layout
+
+npm workspaces, Node 22, TypeScript strict everywhere.
+
+```
+apps/mobile/                Expo SDK 58 app (React Native, expo-router)
+  src/app/                  Screens: index (map), search, route, navigate, settings, about, onboarding
+  src/map/                  MapLibre map, camera layer, route layer, user location
+  src/data/                 Camera dataset loading and the in-memory index
+  src/api/relay.ts          Relay client (RouteProvider + search)
+  src/routing/              usePlannedRoutes: route preview state
+  src/nav/                  Location task, navigation progress, voice, banners
+  src/alerts/               Camera alert hook, alert card, sounds
+  src/layout/               Window-size and fold-posture layout (AdaptiveShell)
+  src/state/                Persisted zustand stores: settings, places
+  src/theme/, src/i18n/     Design tokens; every UI string
+  modules/fold-posture/     Local Expo module: hinge and posture (Android WindowManager, iOS 27.1 SDK)
+packages/core/              Pure TS: geo, polyline, spatial index, direction, matching, planner,
+                            progress, alerts, Valhalla/Pelias adapters, dataset codec, formatting
+workers/relay/              Cloudflare Worker: /v1/route, /v1/autocomplete, /v1/search, /v1/reverse, /v1/health
+tools/camera-data/          CLI: Overpass → normalize → validate → site/data/cameras.v1.json + manifest.json
+site/                       Static GitHub Pages site: landing, privacy, terms, support, data/
+store/                      Store listings, review notes, privacy answers, screenshot specs
+brand/                      Logo and icon sources (SVG)
+docs/                       This page, owner setup, release process, privacy data flows, spec and plan
+.github/workflows/          ci, pages, camera-data, relay-deploy, release-please, eas-build
+```
+
+## Module responsibilities
+
+| Module              | Owns                                                                                                                                                                                                                                                                                                                                                     | Does not do                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `packages/core`     | Types (`Camera`, `Route`, `Place`…), haversine and bearing math, polyline codec, `CameraIndex` grid index, `isRelevantToTravel`, `camerasOnRoute`, `planRoutes`, `snapToRoute`, `createOffRouteDetector`, `createAlertEngine`, Valhalla/Pelias request and response adapters, `roundForPrivacy`, compact dataset codec, distance and duration formatting | Any I/O, React, or platform API                       |
+| `apps/mobile`       | UI, permissions, location updates, audio and speech, haptics, file cache, persistence, layout                                                                                                                                                                                                                                                            | Business logic that could be pure (that goes in core) |
+| `workers/relay`     | Auth by app token, input limits, rounding bias coordinates, adding `boundary.country=US`, adding the upstream API key, in-memory rate limiting, `cache-control: no-store`                                                                                                                                                                                | Logging, storage, forwarding client headers or IPs    |
+| `tools/camera-data` | Querying Overpass, normalizing OSM tags to `Camera`, skipping malformed elements, deduping, writing the dataset and manifest with counts and SHA-256                                                                                                                                                                                                     | Serving data (GitHub Pages does)                      |
+| `site/`             | Public pages and hosting the dataset                                                                                                                                                                                                                                                                                                                     | Tracking of any kind: no analytics, no external fonts |
+
+## Data flows
+
+`docs/privacy-data-flows.md` is the authoritative description. In short: only route endpoints and
+search text leave the phone, through the no-log relay. Map tiles come from OpenFreeMap, which sees
+the device's IP address. The camera dataset comes from GitHub Pages. Everything else stays on the
+device.
+
+```mermaid
+flowchart LR
+  subgraph Phone
+    App["Sightroute app"]
+    Core["packages/core<br/>alerts, matching, planner"]
+    Store[("On-device storage<br/>settings, favorites, recents,<br/>cached dataset")]
+    App <--> Core
+    App <--> Store
+  end
+  App -- "route endpoints, search text<br/>(bias rounded to 0.01°)" --> Relay["Cloudflare Worker relay<br/>no logs, headers stripped"]
+  Relay -- "API key added" --> Stadia["Stadia Maps<br/>Valhalla routing, Pelias search"]
+  App -- "tile requests" --> OFM["OpenFreeMap tiles"]
+  GHA["Nightly GitHub Action"] -- Overpass query --> OSM[("OpenStreetMap<br/>Overpass API")]
+  GHA -- "cameras.v1.json + manifest" --> Pages["GitHub Pages"]
+  Pages -- "one nationwide file" --> App
+```
+
+### Camera dataset lifecycle
+
+1. `camera-data.yml` runs nightly at 07:17 UTC. It queries Overpass for ALPRs
+   (`man_made=surveillance` + `surveillance:type=ALPR`), speed cameras (`highway=speed_camera`,
+   `enforcement=maxspeed` relations) and red-light cameras (`enforcement=traffic_signals`) in
+   the US.
+2. The tool normalizes tags (direction from `direction` or `camera:direction`, including
+   `;`-lists and cardinal letters), skips bad elements and duplicates, and writes
+   `cameras.v1.json` (compact: coordinates as integers × 10⁶, type codes) plus `manifest.json`
+   (count, counts by type, SHA-256, bytes, ODbL licence and attribution).
+3. `pages.yml` publishes `site/` and the data to GitHub Pages.
+4. The app ships with a bundled snapshot. At launch it loads the cached copy or the bundled one,
+   then compares the manifest's SHA-256 in the background and downloads the new file only when it
+   changed.
+
+## The camera-avoidance loop (Privacy route)
+
+`planRoutes` in `packages/core`, called by `usePlannedRoutes` in the app:
+
+```mermaid
+flowchart TD
+  A["Request route with 2 alternates"] --> B["Score each route:<br/>cameras within 25 m of the line<br/>facing the travel direction"]
+  B --> C{"Privacy route on<br/>and best route has<br/>ALPR hits?"}
+  C -- no --> R["Recommend fastest"]
+  C -- yes --> D["Add all hit cameras to<br/>exclude_locations, cumulative"]
+  D --> E["Re-request and score"]
+  E --> F{"Round < 3 and<br/>still hits?"}
+  F -- yes --> D
+  F -- no --> G["Pool every route seen.<br/>Drop any slower than<br/>max(fastest × 1.35, fastest + 15 min)"]
+  G --> H["Recommend fewest avoid-type cameras,<br/>tie-break by duration"]
+  H --> I["Report avoidedCount and unavoidableCount"]
+```
+
+- A camera counts as a hit when it is within the buffer (25 m) and `isRelevantToTravel` says it
+  faces along the road in either direction (within 60°). Cameras with no direction data always
+  count.
+- By default the loop avoids ALPRs only. The setting "Also avoid speed & red-light cameras" adds
+  them. Speed and red-light cameras always alert.
+- It stops after 3 rounds. In dense areas it returns the best route found with
+  `unavoidableCount > 0` instead of failing, and the route card says "N cameras can't be avoided
+  on this trip".
+- If the avoidance rounds fail but the first request worked, the app offers the fastest route
+  with its camera count. If the relay is down, it shows "Routing temporarily unavailable" while
+  the map and alerts keep working.
+- On reroute (off the route for 2 consecutive fixes beyond 40 m plus GPS accuracy), the same loop
+  runs again with the same Privacy route setting.
+
+## The alert engine
+
+`createAlertEngine` runs on every location fix during a drive or navigation session:
+
+- Ignores fixes with accuracy worse than 100 m.
+- Looks only at cameras ahead: the bearing to the camera must be within 60° of the heading (from
+  the fix, or from the last two fixes).
+- Applies the same facing-direction check as the planner.
+- Alerts at the configured distance (500 m default; at least 800 m when moving at 20 m/s or
+  faster), repeats once at 150 m, and re-arms a camera once the driver is 100 m past it. Each
+  camera alerts once per pass.
+- The app turns each alert event into a chime, a spoken line ("License plate camera ahead, 500
+  feet") and haptics, according to Settings.
+
+## Background location
+
+Designed (plan Task 11; the outcome is confirmed when that task lands, and this section should
+then be updated):
+
+- Permission is "When In Use" only, on both platforms. The app never requests "Always" or Android's
+  `ACCESS_BACKGROUND_LOCATION`, which is blocked in `app.config.ts`.
+- iOS: `UIBackgroundModes` includes `location` and `audio`. Updates continue only during a
+  user-started drive or navigation session, with the system's background location indicator
+  shown, and stop when the session ends. If expo-location turns out to require "Always" for
+  background updates on iOS, the app falls back to foreground-only updates on iOS rather than ask
+  for it.
+- Android: a location foreground service with a persistent notification runs during the session.
+
+## Foldables
+
+- `useLayoutMode()` turns window size and fold posture into a layout: **compact** below 600 dp,
+  **medium** from 600 dp (single pane), **expanded** from 840 dp (map plus a 360 dp side panel),
+  and **tabletop** when half-open with a horizontal hinge (map above, guidance and controls
+  below).
+- `<AdaptiveShell map panel />` renders that layout and never places content inside the hinge
+  rectangle.
+- `modules/fold-posture` reports posture and the hinge rectangle. On Android it uses Jetpack
+  WindowManager's `FoldingFeature`. On iOS it uses the iOS 27.1 SDK's hinge API, compiled only
+  when the compiler supports it and guarded by an availability check; otherwise it reports
+  `unknown` and the layout falls back to window size alone. No device names are hardcoded.
+- iPhone builds use Xcode 27.1 (see [release.md](release.md)) so the iOS 27.1 APIs are available.
+  Adaptive layouts and hinge avoidance are required for 0.1; posture effects and iPhone Duo's
+  vertical navigation controls are best-effort.
+
+## CI and automation
+
+| Workflow             | Trigger                                   | Does                                                                             |
+| -------------------- | ----------------------------------------- | -------------------------------------------------------------------------------- |
+| `ci.yml`             | push to `main`, pull requests             | `npm ci` and `npm run check`                                                     |
+| `camera-data.yml`    | nightly, manual                           | Builds the camera dataset and triggers Pages                                     |
+| `pages.yml`          | push to `main` touching `site/**`, manual | Deploys the site and data to GitHub Pages                                        |
+| `relay-deploy.yml`   | manual                                    | `wrangler deploy` with `CLOUDFLARE_API_TOKEN`                                    |
+| `release-please.yml` | push to `main`                            | Release PR, tags, GitHub Releases                                                |
+| `eas-build.yml`      | manual                                    | Android on EAS cloud; iOS on GitHub's `xcode-27` runner with `eas build --local` |

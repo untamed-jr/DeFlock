@@ -1,0 +1,81 @@
+# Review notes (App Review and Google Play)
+
+Part 1 is text to paste into the review notes fields. Part 2 lists the store rules we checked
+and how the app's framing complies, so the owner can answer a reviewer's question quickly.
+Guidelines were read on 2026-12-18. Re-read them before each major submission, because both
+stores change their rules.
+
+## 1. Text to paste
+
+### App Store Connect → App Review Information → Notes
+
+```text
+Sightroute is a free navigation app for US drivers that shows fixed traffic and surveillance cameras on the map, gives an audible heads-up when the driver approaches one, and can plan a "Privacy route" with fewer license plate reader cameras. Its purpose is privacy and awareness.
+
+Camera data: every camera comes from OpenStreetMap (openstreetmap.org), a public, openly licensed map (ODbL). The app shows only fixed, permanent infrastructure mapped there: automated license plate readers, speed cameras and red-light cameras. It does not show, collect or let users report police locations, DUI checkpoints, speed traps or any other temporary enforcement activity. There is no user-generated content in the app.
+
+No sign-in: the app has no accounts, so no demo login is needed. All features work immediately.
+
+Location: the app asks for "While Using the App" only and never for "Always". UIBackgroundModes "location" keeps turn-by-turn guidance and camera alerts running only during an active drive or navigation session that the user starts. The blue location indicator is shown during that session, and background updates stop when the user ends it. UIBackgroundModes "audio" lets the spoken guidance and alert chime play while the screen is off.
+
+Privacy: no analytics, ads, tracking or third-party SDKs that collect data. Camera alerts are computed on the device. Only the start and end of a requested route and the text of a search are sent, through our own no-log relay, to the routing and search provider. Map tiles are loaded from OpenFreeMap.
+
+How to test (any US location; in the Simulator use Features > Location > Freeway Drive or a custom location in a US city):
+1. Finish the three onboarding cards and allow location While Using.
+2. The map shows camera markers. Tap one to see its type, direction and source.
+3. Tap Drive to get alerts without a route, or search an address, review the route cards, switch Privacy route on and off, and tap Go for turn-by-turn guidance.
+4. Settings shows alert options and lets the user clear all on-device data. About shows OpenStreetMap attribution and the privacy policy.
+```
+
+Add a line if something new needs a reviewer's attention. Guideline 2.3.1(a) asks for new
+features to be "described with specificity in the Notes for Review section".
+
+### TestFlight → Test Information → Beta App Description
+
+```text
+Sightroute shows license plate reader, speed and red-light cameras from OpenStreetMap, alerts you as you approach them, and plans Privacy routes. Please test alerts while driving (passenger operating the phone), route previews with Privacy route on and off, and foldable layouts if you have an iPhone Duo.
+```
+
+### Google Play
+
+Play Console does not have a general review notes field for production releases. Put the
+location explanation in the **foreground service declaration** (`store/google-play.md`). Put a
+short version of the paragraph above in the **App access** section only if Google asks. If a
+reviewer writes in, reply with the App Store notes above.
+
+## 2. Rules checked and how we comply
+
+### Apple App Review Guidelines
+
+| Guideline                                                                     | What it says (quoted or summarized)                                                                                                                                                                                          | How Sightroute complies                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [1.4.4](https://developer.apple.com/app-store/review/guidelines/#1.4.4)       | "Apps may only display DUI checkpoints that are published by law enforcement agencies, and should never encourage drunk driving or other reckless behavior such as excessive speed."                                         | No DUI checkpoints or any user-reported enforcement. Only fixed cameras mapped in OpenStreetMap. Copy never encourages speeding; it says "Always follow traffic laws".                                                                    |
+| [1.4.5](https://developer.apple.com/app-store/review/guidelines/#1.4.5)       | Apps should not urge use "in a way that risks physical harm to themselves or others."                                                                                                                                        | Alerts are audible and glanceable, so drivers never need to read while moving. The beta description asks for a passenger to operate the phone.                                                                                            |
+| [Section 5 intro](https://developer.apple.com/app-store/review/guidelines/#5) | "apps that solicit, promote, or encourage criminal or clearly reckless behavior will be rejected."                                                                                                                           | Knowing where public cameras are and choosing a route are lawful. Copy is about privacy and awareness, never about avoiding enforcement.                                                                                                  |
+| [1.7](https://developer.apple.com/app-store/review/guidelines/#1.7)           | Apps for reporting alleged criminal activity must involve local law enforcement.                                                                                                                                             | Not applicable: no reporting of people or crimes. "Report a missing camera" opens the OpenStreetMap editor.                                                                                                                               |
+| [2.1(a)](https://developer.apple.com/app-store/review/guidelines/#2.1)        | Include demo account info "if your app includes a login".                                                                                                                                                                    | No login exists. Notes say so.                                                                                                                                                                                                            |
+| [2.3.7](https://developer.apple.com/app-store/review/guidelines/#2.3.7)       | No "trademarked terms, popular app names, pricing information, or other irrelevant phrases" in metadata. Subtitles must not "reference other apps, or make unverifiable product claims".                                     | Name, subtitle and keywords contain no trademarks, app names or prices (`store/app-store.md`). App Store Connect's keyword help adds: "Names of other apps or companies aren't allowed."                                                  |
+| [2.5.4](https://developer.apple.com/app-store/review/guidelines/#2.5.4)       | "Multitasking apps may only use background services for their intended purposes: VoIP, audio playback, location, ..."                                                                                                        | Background location only during a user-started drive or navigation session. Background audio only for guidance and alerts.                                                                                                                |
+| [5.1.1](https://developer.apple.com/app-store/review/guidelines/#5.1.1)       | Get consent for data collection; purpose strings must "clearly and completely describe your use of the data". 5.1.1(v): "If your app doesn't include significant account-based features, let people use it without a login." | No accounts. The location purpose string explains alerts and guidance and says location never leaves the phone for alerts.                                                                                                                |
+| [5.1.5](https://developer.apple.com/app-store/review/guidelines/#5.1.5)       | "Use Location Services in your app only when it is directly relevant to the features and services provided by the app."                                                                                                      | Location drives the map, alerts and navigation, which is the app's core function.                                                                                                                                                         |
+| [5.2.1](https://developer.apple.com/app-store/review/guidelines/#5.2.1)       | "Don't use protected third-party material such as trademarks ... without permission."                                                                                                                                        | No third-party marks in the name, icon or metadata. Brand names appear only as data in a camera's detail (the OpenStreetMap `brand` or `operator` tag).                                                                                   |
+| [5.2.2](https://developer.apple.com/app-store/review/guidelines/#5.2.2)       | If an app uses or displays a third-party service's content, "ensure that you are specifically permitted to do so under the service's terms of use."                                                                          | OpenStreetMap data under ODbL with attribution on the map and About screen. OpenFreeMap tiles are free to use with attribution. Routing and search use Stadia Maps under the plan the owner confirms with Stadia (`docs/owner-setup.md`). |
+| [3.1.1](https://developer.apple.com/app-store/review/guidelines/#3.1.1)       | Tips inside apps must use in-app purchase.                                                                                                                                                                                   | There is no tip, donation or purchase prompt in the app. Donations are mentioned only on the website and in the README.                                                                                                                   |
+
+### Google Play policies
+
+| Policy                                                                                              | What it says                                                                                                           | How Sightroute complies                                                                                                                     |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Illegal Activities](https://support.google.com/googleplay/android-developer/answer/9878877)        | "We don't allow apps that facilitate or promote illegal activities."                                                   | The app shows public, openly licensed map data about fixed infrastructure and plans lawful routes. No enforcement-evasion framing anywhere. |
+| [Metadata](https://support.google.com/googleplay/android-developer/answer/9898842)                  | Title of 30 characters or fewer; no keyword stuffing, ranking claims, emoji or others' brand names without permission. | See `store/google-play.md`.                                                                                                                 |
+| [Foreground service types](https://support.google.com/googleplay/android-developer/answer/13392821) | Declare each foreground service type with a description, impact and a video. Location use case "Navigation".           | Declared as Navigation, with a video of the user starting navigation.                                                                       |
+| [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469)              | Declare data transmitted off the device, including data processed ephemerally.                                         | See `store/data-safety.md`.                                                                                                                 |
+| Background location                                                                                 | Apps that request `ACCESS_BACKGROUND_LOCATION` need a separate declaration.                                            | Not requested: the permission is blocked in `app.config.ts`. A foreground service with a visible notification is used instead.              |
+
+### Wording rules for every store surface
+
+In marketing copy (store listings, screenshots, website, app UI), never write "evade", "beat",
+"avoid police", "avoid tickets", "speed trap", "checkpoint" or "radar detector". Write "see",
+"know", "heads-up", "awareness", "privacy" and "Privacy route". Describe cameras as "mapped" or
+"known", never "all". The review notes above are the one place that names checkpoints and speed
+traps, and only to say the app does not show them.

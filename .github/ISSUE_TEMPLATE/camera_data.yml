@@ -1,0 +1,64 @@
+name: Missing or incorrect camera
+description: A camera is missing, in the wrong place, has the wrong type, or no longer exists.
+labels: [camera-data]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **The fastest fix is on OpenStreetMap.** Sightroute reads its camera list from
+        [OpenStreetMap](https://www.openstreetmap.org), a free map anyone can edit, and rebuilds
+        the dataset every night. Fix it there and the app picks it up within about a day.
+
+        - Plate readers (ALPR): a node tagged `man_made=surveillance` + `surveillance:type=ALPR`,
+          ideally with `camera:direction` (degrees, 0 = north) and `operator`.
+          See the [Key:surveillance:type](https://wiki.openstreetmap.org/wiki/Key:surveillance:type) wiki page.
+        - Speed cameras: `highway=speed_camera`. See [Tag:highway=speed_camera](https://wiki.openstreetmap.org/wiki/Tag:highway%3Dspeed_camera).
+        - Red-light cameras: an `enforcement=traffic_signals` relation. See [Relation:enforcement](https://wiki.openstreetmap.org/wiki/Relation:enforcement).
+
+        New to editing? Start with the [beginners' guide](https://wiki.openstreetmap.org/wiki/Beginners%27_guide)
+        and the [in-browser editor](https://www.openstreetmap.org/edit). Only map what you can see
+        from a public place.
+
+        If you can't edit OpenStreetMap, or the camera is correct there but wrong in the app, fill in this form.
+  - type: dropdown
+    id: problem
+    attributes:
+      label: What is wrong?
+      options:
+        - A camera is missing
+        - A camera is in the wrong place
+        - The camera type is wrong
+        - The facing direction is wrong
+        - The camera has been removed
+        - It's correct on OpenStreetMap but wrong in the app
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Camera type
+      options:
+        - License plate reader (ALPR)
+        - Speed camera
+        - Red-light camera
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Location
+      description: An intersection, or an openstreetmap.org link to the spot. Please don't use your home address.
+      placeholder: Main St & 5th Ave, Springfield, IL · or https://www.openstreetmap.org/node/123
+    validations:
+      required: true
+  - type: input
+    id: direction
+    attributes:
+      label: Facing direction (if known)
+      placeholder: Faces northbound traffic
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else, such as how you know (seen in person, city records, news report).

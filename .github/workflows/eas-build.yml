@@ -1,0 +1,152 @@
+# Manually triggered app builds. See docs/release.md for when to run which profile and
+# docs/owner-setup.md for the one-time EAS, Apple and Google setup this needs.
+#
+# - Android builds run on EAS cloud build servers. This job only queues the build.
+# - iOS builds run on a GitHub-hosted Xcode 27 runner with `eas build --local`. See the
+#   comment on the `ios` job.
+name: EAS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        type: choice
+        options: [android, ios, all]
+        default: android
+      profile:
+        description: Build profile from apps/mobile/eas.json
+        type: choice
+        options: [preview, production]
+        default: preview
+      submit:
+        description: Submit to TestFlight / the Play internal track (production profile only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eas-build-${{ inputs.platform }}-${{ inputs.profile }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Android (EAS cloud)
+    if: ${{ inputs.platform == 'android' || inputs.platform == 'all' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci --no-audit --no-fund
+
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Cloud builds read EXPO_PUBLIC_* values from the EAS environment that matches the
+      # profile (set on expo.dev), not from this runner's environment.
+      - name: Queue the build on EAS
+        env:
+          PROFILE: ${{ inputs.profile }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          args=(--platform android --profile "$PROFILE" --non-interactive --no-wait)
+          if [ "$SUBMIT" = "true" ]; then
+            if [ "$PROFILE" = "production" ]; then
+              args+=(--auto-submit)
+            else
+              echo "::warning::Submit is only available for the production profile; building without submitting."
+            fi
+          fi
+          eas build "${args[@]}"
+          echo "Build queued. Follow it at https://expo.dev under the project's Builds tab." >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iOS (local build, Xcode 27.1)
+    if: ${{ inputs.platform == 'ios' || inputs.platform == 'all' }}
+    # Why this job builds on a GitHub runner: full iPhone Duo support (the hinge and posture
+    # APIs and the Duo layouts) needs the iOS 27.1 SDK, which ships with Xcode 27.1. The
+    # `macos-latest` label is still macOS 26 with Xcode 26, so we use the `xcode-27` image
+    # (macOS 27, Xcode 27.0 to 27.3; standard runners are free for public repositories) and
+    # pin Xcode 27.1 below. `eas build --local` runs the same build steps as EAS cloud on
+    # this runner, using the signing credentials stored on EAS.
+    runs-on: xcode-27
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Select Xcode 27.1
+        working-directory: .
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.1.app
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        working-directory: .
+        run: npm ci --no-audit --no-fund
+
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Check build tools
+        run: |
+          pod --version || sudo gem install cocoapods
+          fastlane --version || brew install fastlane
+
+      - name: Build with eas build --local
+        env:
+          PROFILE: ${{ inputs.profile }}
+          RELAY_URL: ${{ vars.EXPO_PUBLIC_RELAY_URL }}
+          RELAY_TOKEN: ${{ secrets.EXPO_PUBLIC_RELAY_TOKEN }}
+          EAS_LOCAL_BUILD_ARTIFACTS_DIR: ${{ runner.temp }}/eas-artifacts
+        run: |
+          # Only export values that are set: app.config.ts falls back to its defaults when a
+          # variable is unset, but an empty string would override them.
+          if [ -n "$RELAY_URL" ]; then export EXPO_PUBLIC_RELAY_URL="$RELAY_URL"; fi
+          if [ -n "$RELAY_TOKEN" ]; then export EXPO_PUBLIC_RELAY_TOKEN="$RELAY_TOKEN"; fi
+          mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR"
+          eas build --local --platform ios --profile "$PROFILE" --non-interactive \
+            --output "$EAS_LOCAL_BUILD_ARTIFACTS_DIR/sightroute-ios-$PROFILE.ipa"
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v7
+        with:
+          name: sightroute-ios-${{ inputs.profile }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/eas-artifacts/sightroute-ios-${{ inputs.profile }}.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      # Needs `submit.production.ios.ascAppId` in eas.json and an App Store Connect API key
+      # stored on EAS (docs/owner-setup.md, step 11).
+      - name: Submit to TestFlight
+        if: ${{ inputs.submit && inputs.profile == 'production' }}
+        env:
+          IPA: ${{ runner.temp }}/eas-artifacts/sightroute-ios-production.ipa
+        run: eas submit --platform ios --profile production --path "$IPA" --non-interactive

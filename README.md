@@ -1,0 +1,186 @@
+<p align="center">
+  <img src="brand/logo-horizontal.svg" alt="Sightroute" width="360">
+</p>
+
+<p align="center">
+  <strong>Know the cameras on your drive. Keep your trips to yourself.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/untamed-jr/DeFlock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/untamed-jr/DeFlock/ci.yml?branch=main&label=CI"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1F8A70"></a>
+  <a href="https://github.com/untamed-jr/DeFlock/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/untamed-jr/DeFlock?include_prereleases&sort=semver&label=release"></a>
+  <img alt="Platforms: iOS | Android" src="https://img.shields.io/badge/platforms-iOS%20%7C%20Android-lightgrey">
+  <img alt="No tracking" src="https://img.shields.io/badge/tracking-none-1F8A70">
+  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-1F8A70"></a>
+</p>
+
+**Sightroute** is a free, open-source navigation app for iPhone and Android that shows automated
+license plate readers (ALPRs), speed cameras and red-light cameras on a calm, modern map. It gives
+you a heads-up as you approach one and, when you ask, plans a **Privacy route** with as few plate
+readers as possible. Camera alerts are worked out on your phone, there are no accounts, ads or
+analytics, and nothing about your trips is stored on a server. It's free forever, with no catch.
+
+> **Status:** pre-release (0.x). Builds go to TestFlight and the Play testing tracks first. US only.
+
+## Features
+
+- **Camera map.** ALPR, speed and red-light cameras from OpenStreetMap on a fast vector map, light
+  or dark, grouped when zoomed out. Tap a camera for its type, facing direction and source.
+- **Alerts, computed on the phone.** A chime, a spoken line ("License plate camera ahead, 500
+  feet") and a vibration as you approach. Works with or without a route, and in the background
+  during an active drive. Respects the camera's facing direction, so cameras pointing across your
+  road stay quiet. Alert distance and camera types are configurable.
+- **Privacy route.** Plans the route with the fewest plate-reader cameras within a sensible detour
+  (+35% or +15 min, whichever is larger), and says plainly when some can't be avoided. Speed and
+  red-light cameras can be included with one setting.
+- **Route preview.** Up to three routes side by side: "Fastest: 24 min, 6 cameras" vs "Privacy
+  route: 29 min, 0 cameras".
+- **Turn-by-turn navigation.** Voice guidance, maneuver banner, ETA, and automatic rerouting that
+  keeps your Privacy route choice.
+- **Foldables first.** Adaptive layouts for iPhone Duo and Android foldables: map plus side panel
+  when open, map above guidance when half-folded, nothing interactive on the hinge.
+- **Works offline where it matters.** The map's camera layer and alerts keep working without a
+  connection; only routing and search need the network.
+- **Accessible.** Dynamic Type, VoiceOver and TalkBack labels, large touch targets, high contrast,
+  Reduce Motion.
+
+## Privacy, plainly
+
+- **No account, no ads, no analytics, no crash-reporting SDKs, nothing sold.**
+- **Your live location stays on your phone.** Camera alerts, off-route checks and navigation
+  progress are computed on the device.
+- **What leaves the phone:** only the start and end of a route you request and the text you
+  search for (with a map-center hint rounded to about 1 km). They go through our relay, a
+  Cloudflare Worker that stores nothing, logs nothing and strips your IP address and headers
+  before passing the request to the routing service (Stadia Maps).
+- **Map tiles** come straight from [OpenFreeMap](https://openfreemap.org), which sees your IP
+  address and the map area you load, like any map website.
+- **The camera dataset** is one nationwide file from GitHub Pages, so downloading it reveals
+  nothing about where you are.
+- **Everything you save** (settings, favorites, recent searches) stays on the phone. Settings can
+  clear it.
+- **Location permission is "While Using" only.** Never "Always".
+
+The full list of data flows is in [docs/privacy-data-flows.md](docs/privacy-data-flows.md), and
+the privacy policy is on the [website](https://untamed-jr.github.io/DeFlock/privacy.html).
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Phone["Your phone"]
+    App["Sightroute app<br/>alerts and matching on-device"]
+  end
+  App -- "route endpoints, search text" --> Relay["Privacy relay<br/>Cloudflare Worker, no logs"]
+  Relay -- "IP and headers stripped" --> Stadia["Stadia Maps<br/>Valhalla routing, Pelias search"]
+  App -- "map tiles" --> OFM["OpenFreeMap"]
+  Action["Nightly GitHub Action"] -- "Overpass query" --> OSM[("OpenStreetMap<br/>Overpass API")]
+  Action -- "cameras.v1.json" --> Pages["GitHub Pages dataset"]
+  Pages -- "one nationwide file" --> App
+```
+
+1. Every night a GitHub Action queries OpenStreetMap for US cameras, validates them, and
+   publishes a compact dataset to GitHub Pages.
+2. The app ships with a snapshot of that dataset and refreshes it in the background when it
+   changes.
+3. While you drive, the app matches your position against the cameras on the phone and alerts you.
+4. For a Privacy route, the app asks the relay for routes, counts the plate readers within 25 m of
+   each, then asks again with those cameras excluded, up to three rounds, and recommends the
+   route with the fewest cameras within the detour limit.
+
+More detail: [docs/architecture.md](docs/architecture.md).
+
+## Foldables
+
+Sightroute treats foldables as first-class devices, not stretched phones:
+
+- **iPhone Duo:** layouts adapt to every fold state, and nothing interactive sits under the hinge.
+  iOS builds use Xcode 27.1 (the iOS 27.1 SDK) so the app can use iPhone Duo's hinge and posture
+  APIs where available.
+- **Android foldables:** Jetpack WindowManager reports posture and the hinge. In tabletop posture
+  the map sits above the fold with guidance and controls below.
+- **Layout by window size:** compact (overlay sheet), medium (single pane) and expanded (map plus
+  a side panel), with breakpoints at 600 and 840 dp.
+
+## Repository layout
+
+```
+apps/mobile/        Expo (React Native, TypeScript) app, including modules/fold-posture
+packages/core/      Pure TypeScript: geo math, camera matching, alerts, Privacy route planner
+workers/relay/      Cloudflare Worker privacy relay for routing and search
+tools/camera-data/  OpenStreetMap → camera dataset builder (runs nightly)
+site/               Website and privacy policy (GitHub Pages), plus the published dataset
+store/              App Store and Google Play listings, review notes, privacy answers
+brand/              Logo and icon sources
+docs/               Architecture, release process, owner setup, privacy data flows
+```
+
+## Development quickstart
+
+You need **Node 22** (`.nvmrc`) and npm 10+.
+
+```bash
+git clone https://github.com/untamed-jr/DeFlock.git
+cd DeFlock
+npm ci
+npm run check        # format check, lint, typecheck and all tests
+```
+
+Run the app:
+
+```bash
+cd apps/mobile
+npx expo run:ios       # or: npx expo run:android  (builds and installs a development build)
+npx expo start         # afterwards, to start the JavaScript dev server
+```
+
+Sightroute uses native modules (MapLibre, background location, the foldable posture module), so
+it needs a [development build](https://docs.expo.dev/develop/development-builds/introduction/)
+and won't run in Expo Go. iOS development needs a Mac with Xcode 27.1 or later; Android needs
+Android Studio. Routing and search need a relay URL and token in `EXPO_PUBLIC_RELAY_URL` and
+`EXPO_PUBLIC_RELAY_TOKEN`; the map, cameras and alerts work without them. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for details.
+
+## Data and attribution
+
+- **Camera locations** come from [OpenStreetMap](https://www.openstreetmap.org/copyright),
+  © OpenStreetMap contributors, available under the
+  [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The
+  Sightroute camera dataset is a derived database and is published under the ODbL too. See
+  [NOTICE.md](NOTICE.md).
+- **What's mapped:** automated license plate readers, such as those sold by Flock Safety, tagged
+  `man_made=surveillance` + `surveillance:type=ALPR`; speed cameras (`highway=speed_camera` and
+  `enforcement=maxspeed`); and red-light cameras (`enforcement=traffic_signals`). Only fixed
+  infrastructure that volunteers have mapped is shown, so coverage varies by area.
+- **Missing or wrong camera?** Fix it on [OpenStreetMap](https://www.openstreetmap.org/edit) and
+  the nightly build picks it up, or use the
+  [camera issue form](https://github.com/untamed-jr/DeFlock/issues/new?template=camera_data.yml).
+- **Map tiles** by [OpenFreeMap](https://openfreemap.org). **Routing and search** by
+  [Stadia Maps](https://stadiamaps.com) (Valhalla and Pelias), through our relay.
+- The repository's name is historical. Sightroute is not affiliated with Flock Safety or with any
+  other camera-mapping project.
+
+## Support the project
+
+Sightroute is free, with no ads, no in-app purchases and no data sales, and it will stay that way.
+If you'd like to help cover developer-account and routing costs, a donation link will appear here
+and on the [website](https://untamed-jr.github.io/DeFlock/) soon. Giving is entirely optional and
+unlocks nothing.
+
+<!-- TODO(owner): add the donation link once the platform is chosen. -->
+
+You can also help by mapping cameras on OpenStreetMap, testing on a foldable, or contributing
+code.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the commit style
+([Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)) and the PR checklist,
+and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security or privacy issues privately
+as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Code: [MIT](LICENSE). Camera data: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/),
+© OpenStreetMap contributors.
