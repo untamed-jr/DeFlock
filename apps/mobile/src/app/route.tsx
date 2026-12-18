@@ -143,7 +143,12 @@ function RoutePreview({ destination }: { destination: Place }) {
   const units = useSettings((s) => s.units);
   const alertTypes = useSettings((s) => s.alertTypes);
   const avoidEnforcement = useSettings((s) => s.avoidEnforcementCameras);
+  // Starts from the last choice made here (or in Settings), and remembers a new one.
   const [privacy, setPrivacy] = useState(() => useSettings.getState().privacyRouteDefault);
+  const onPrivacyChange = (value: boolean) => {
+    setPrivacy(value);
+    useSettings.getState().set({ privacyRouteDefault: value });
+  };
   const { index } = useCameraIndex();
 
   const { data, error, loading, retry } = usePlannedRoutes(destination, privacy);
@@ -267,7 +272,7 @@ function RoutePreview({ destination }: { destination: Place }) {
           label={t.privacyRoute}
           description={avoidEnforcement ? t.privacyRouteHintAll : t.privacyRouteHint}
           value={privacy}
-          onValueChange={setPrivacy}
+          onValueChange={onPrivacyChange}
           testID="privacy-route-toggle"
         />
       </View>

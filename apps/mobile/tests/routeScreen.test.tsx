@@ -115,6 +115,22 @@ describe('route preview screen', () => {
     expect(mockPlan).toHaveBeenLastCalledWith(DEST, false);
   });
 
+  it('remembers the last Privacy route choice for the next route preview', async () => {
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    const first = await render(<RoutePreviewScreen />);
+    await fireEvent.press(screen.getByRole('switch', { name: t.privacyRoute }));
+    expect(useSettings.getState().privacyRouteDefault).toBe(false);
+    await first.unmount();
+
+    useTrip.getState().setDestination(DEST);
+    await render(<RoutePreviewScreen />);
+    expect(screen.getByRole('switch', { name: t.privacyRoute })).not.toBeChecked();
+    expect(mockPlan).toHaveBeenLastCalledWith(DEST, false);
+
+    await fireEvent.press(screen.getByRole('switch', { name: t.privacyRoute }));
+    expect(useSettings.getState().privacyRouteDefault).toBe(true);
+  });
+
   it('starts with Privacy route off when the setting is off', async () => {
     useSettings.getState().set({ privacyRouteDefault: false });
     mockPlan.mockImplementation(() => ({ loading: true, retry }));
