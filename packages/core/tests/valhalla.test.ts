@@ -229,6 +229,43 @@ describe('parseValhallaResponse', () => {
     ]);
     expect(route!.maneuvers[0]!.lengthMeters).toBeCloseTo(100, 9);
   });
+
+  it('parses a cross-country route whose shape has hundreds of thousands of points', () => {
+    // Valhalla returns roughly one point per 10 m of road at precision 6, so a multi-day drive
+    // has a shape far larger than an engine's argument limit.
+    const count = 400_000;
+    const points = Array.from({ length: count }, (_, i) => ({ lat: 30 + i * 1e-5, lon: -100 }));
+    const json = {
+      trip: {
+        units: 'kilometers',
+        summary: { length: 444, time: 16_000 },
+        legs: [
+          {
+            shape: encodePolyline(points),
+            maneuvers: [
+              {
+                type: 1,
+                begin_shape_index: 0,
+                end_shape_index: count - 1,
+                length: 444,
+                time: 16_000,
+              },
+              {
+                type: 4,
+                begin_shape_index: count - 1,
+                end_shape_index: count - 1,
+                length: 0,
+                time: 0,
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const [route] = parseValhallaResponse(json);
+    expect(route!.shape).toHaveLength(count);
+    expect(route!.shape[count - 1]!.lat).toBeCloseTo(30 + (count - 1) * 1e-5, 5);
+  });
 });
 
 describe('mapValhallaManeuverType', () => {
