@@ -156,10 +156,12 @@ describe('search screen layout', () => {
   it('fills a phone screen, with no map behind it', async () => {
     await setWindow(393, 852);
     await render(<SearchScreen />);
-    expect(screen.getByTestId('adaptive-shell-panel')).toContainElement(
+    // Top-anchored and full-window, so a keyboard opening can't push the field off screen.
+    expect(screen.getByTestId('adaptive-shell-map')).toContainElement(
       screen.getByTestId('search-input'),
     );
-    expect(screen.getByTestId('search')).toHaveStyle({ height: 852 });
+    expect(screen.getByTestId('adaptive-shell-map')).toHaveStyle({ top: 0, height: 852 });
+    expect(screen.queryByTestId('adaptive-shell-panel')).toBeNull();
     expect(screen.queryByTestId('search-map')).toBeNull();
   });
 

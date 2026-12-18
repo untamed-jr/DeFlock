@@ -203,11 +203,10 @@ export default function SearchScreen() {
     );
   }
 
-  const panel = (
+  const search = (
     <View
       style={[
-        // On phones the panel is anchored to the bottom and sized by its content: fill the window.
-        overlay ? { height: window.height } : styles.fill,
+        styles.fill,
         {
           backgroundColor: colors.background,
           paddingTop: arrangement === 'stacked' ? 0 : insets.top,
@@ -284,14 +283,10 @@ export default function SearchScreen() {
     </View>
   );
 
-  // Phones: no map behind the full-screen panel, so none is drawn.
-  const map = overlay ? (
-    <View style={[styles.fill, { backgroundColor: colors.background }]} />
-  ) : (
-    <SearchMap near={near} />
-  );
-
-  return <AdaptiveShell map={map} panel={panel} />;
+  // Phones: search fills the window from the top (so the keyboard never pushes the field off
+  // screen) and no map is drawn. Wider layouts: search in the panel, a map beside or above it.
+  if (overlay) return <AdaptiveShell map={search} panel={null} panelVisible={false} />;
+  return <AdaptiveShell map={<SearchMap near={near} />} panel={search} />;
 }
 
 const styles = StyleSheet.create({
