@@ -63,10 +63,7 @@ pre-release**. For the next candidate use `Release-As: 1.0.0-rc.2`. For the laun
 
 **Store version strings must stay plain numbers.** Apple's `CFBundleShortVersionString` only
 accepts dot-separated integers, and Play's `versionName` should match it. `apps/mobile/app.config.ts`
-currently copies the root `package.json` version as is, so an `-rc.N` version would reach the
-build. Until the app config strips the suffix (raised with the lead; for example
-`rootPackage.version.split('-')[0]`), set the version for RC builds by hand or don't build from
-an RC tag. An RC build is uploaded as app version **1.0.0** with a new build number, and the
+strips any pre-release suffix (`rootPackage.version.split('-')[0]`), so An RC build is uploaded as app version **1.0.0** with a new build number, and the
 `v1.0.0-rc.N` tag records which commit it was.
 
 ## App version and build numbers (EAS remote versioning)
