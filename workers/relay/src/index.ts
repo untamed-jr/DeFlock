@@ -1,0 +1,139 @@
+/**
+ * Sightroute privacy relay. Forwards route and search requests from the app to a Valhalla/Pelias
+ * upstream with the API key added, and with nothing that identifies the user: no client headers,
+ * no IP, no cookies. Stores nothing and logs nothing (see wrangler.toml and README.md).
+ *
+ * This is the Worker entry module: workerd treats every runtime export here as an entrypoint, so
+ * export only the default handler (and types).
+ */
+
+import { checkRateLimit } from './ratelimit';
+import {
+  forwardGeocodeParams,
+  InputError,
+  readBodyText,
+  reverseGeocodeParams,
+  sanitizeRouteBody,
+} from './sanitize';
+import {
+  callUpstream,
+  geocodeUrl,
+  routeUrl,
+  type GeocodeEndpoint,
+  type UpstreamConfig,
+  type UpstreamResult,
+} from './upstream';
+
+export interface Env extends UpstreamConfig {
+  /** Shared token the app sends in `X-Sightroute-Client`. Secret. */
+  APP_TOKEN: string;
+  /** Workers Rate Limiting binding: 60 requests per 60 s per client. */
+  RL: RateLimit;
+}
+
+const CLIENT_HEADER = 'X-Sightroute-Client';
+const RETRY_AFTER_SECONDS = '60';
+
+type Route = {
+  method: 'GET' | 'POST';
+  auth: boolean;
+  handle: (req: Request, env: Env) => Promise<Response>;
+};
+
+const ROUTES: Record<string, Route> = {
+  '/v1/health': { method: 'GET', auth: false, handle: async () => json({ ok: true }) },
+  '/v1/route': { method: 'POST', auth: true, handle: handleRoute },
+  '/v1/autocomplete': { method: 'GET', auth: true, handle: geocoder('autocomplete') },
+  '/v1/search': { method: 'GET', auth: true, handle: geocoder('search') },
+  '/v1/reverse': { method: 'GET', auth: true, handle: geocoder('reverse') },
+};
+
+/**
+ * Every response goes through here: JSON, `cache-control: no-store`, and no CORS headers (the
+ * relay serves the native app only, so browsers get no cross-origin access).
+ */
+function json(body: unknown, status = 200, extra?: Record<string, string>): Response {
+  const headers = new Headers({
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+  });
+  for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value);
+  return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers });
+}
+
+function errorResponse(error: string, status: number, extra?: Record<string, string>): Response {
+  return json({ error }, status, extra);
+}
+
+/** Constant-time comparison, so response timing reveals nothing about the token. */
+function tokenMatches(given: string | null, expected: string | undefined): boolean {
+  if (!expected || given === null) return false;
+  const enc = new TextEncoder();
+  const a = enc.encode(given);
+  const b = enc.encode(expected);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
+function fromUpstream(result: UpstreamResult): Response {
+  switch (result.kind) {
+    case 'ok':
+      return json(result.body);
+    case 'rejected':
+      return json(
+        result.code === undefined
+          ? { error: 'upstream_rejected' }
+          : { error: 'upstream_rejected', code: result.code },
+        400,
+      );
+    case 'unavailable':
+      return errorResponse('upstream_unavailable', 502);
+  }
+}
+
+async function handleRoute(request: Request, env: Env): Promise<Response> {
+  const body = sanitizeRouteBody(await readBodyText(request));
+  return fromUpstream(await callUpstream(routeUrl(env), JSON.stringify(body)));
+}
+
+function geocoder(endpoint: GeocodeEndpoint): Route['handle'] {
+  return async (request, env) => {
+    const query = new URL(request.url).searchParams;
+    const params =
+      endpoint === 'reverse' ? reverseGeocodeParams(query) : forwardGeocodeParams(query);
+    return fromUpstream(await callUpstream(geocodeUrl(env, endpoint, params)));
+  };
+}
+
+async function handleRequest(request: Request, env: Env): Promise<Response> {
+  const route = ROUTES[new URL(request.url).pathname];
+  if (!route) return errorResponse('not_found', 404);
+  if (request.method !== route.method) {
+    return errorResponse('method_not_allowed', 405, { allow: route.method });
+  }
+
+  if (route.auth) {
+    if (!tokenMatches(request.headers.get(CLIENT_HEADER), env.APP_TOKEN)) {
+      return errorResponse('unauthorized', 401);
+    }
+    const limit = await checkRateLimit(env.RL, request);
+    if (limit === 'limited') {
+      return errorResponse('rate_limited', 429, { 'retry-after': RETRY_AFTER_SECONDS });
+    }
+    if (limit === 'unavailable') return errorResponse('rate_limiter_unavailable', 503);
+  }
+
+  try {
+    return await route.handle(request, env);
+  } catch (err) {
+    if (err instanceof InputError) return errorResponse(err.code, err.status);
+    return errorResponse('internal_error', 500);
+  }
+}
+
+export default {
+  fetch: (request: Request, env: Env): Promise<Response> => handleRequest(request, env),
+} satisfies ExportedHandler<Env>;

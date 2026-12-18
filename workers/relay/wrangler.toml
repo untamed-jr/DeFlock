@@ -1,0 +1,54 @@
+# Sightroute privacy relay. See README.md for what is and is not forwarded.
+# Syntax checked against Wrangler 4.176 (config-schema.json) and developers.cloudflare.com, Dec 2026.
+
+name = "sightroute-relay"
+main = "src/index.ts"
+# Must not be newer than the bundled workerd runtime (1.20261216.x with Wrangler 4.176).
+compatibility_date = "2026-12-16"
+
+workers_dev = true
+# No extra per-version preview hostnames.
+preview_urls = false
+# Wrangler's own CLI telemetry.
+send_metrics = false
+# Source maps are not needed: nothing is logged that would use them.
+upload_source_maps = false
+
+# --- No logs ------------------------------------------------------------------------------------
+# New Workers have Workers Logs on by default, so turn every channel off explicitly.
+logpush = false
+
+[observability]
+enabled = false
+head_sampling_rate = 0
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+persist = false
+head_sampling_rate = 0
+
+[observability.traces]
+enabled = false
+persist = false
+head_sampling_rate = 0
+
+# --- Upstream -----------------------------------------------------------------------------------
+# Secrets (never in this file): UPSTREAM_API_KEY, APP_TOKEN. Set with `wrangler secret put`.
+[vars]
+UPSTREAM_BASE = "https://api.stadiamaps.com"
+# Optional overrides for self-hosted Valhalla and Pelias (see README.md):
+# ROUTE_URL = "https://valhalla.example.org/route"
+# GEOCODING_URL = "https://pelias.example.org/v1"
+
+# --- Rate limiting ------------------------------------------------------------------------------
+# Workers Rate Limiting binding (GA syntax, Wrangler >= 4.36). Counters are in memory per
+# Cloudflare location; period must be 10 or 60 seconds. namespace_id is any positive integer,
+# as a string, unique within the Cloudflare account.
+[[ratelimits]]
+name = "RL"
+namespace_id = "7001"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
