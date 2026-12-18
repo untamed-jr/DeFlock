@@ -224,7 +224,7 @@ describe('map home', () => {
     await render(<Home />);
 
     await fireEvent.press(screen.getByRole('button', { name: mapStrings.drive }));
-    expect(useTrip.getState().driving).toBe(true);
+    // The Drive screen sets `driving` while it runs (see tripFlow.test), not the button.
     expect(router.push).toHaveBeenCalledWith({ pathname: '/navigate', params: { mode: 'drive' } });
 
     await fireEvent.press(screen.getByRole('search', { name: mapStrings.searchLabel }));

@@ -20,7 +20,6 @@ import { AdaptiveShell } from '../layout/AdaptiveShell';
 import { computeShellLayout } from '../layout/shellLayout';
 import { useLayoutMode } from '../layout/useLayoutMode';
 import { useSettings } from '../state/settings';
-import { useTrip } from '../state/trip';
 import { useTheme } from '../theme/useTheme';
 import { CameraDetailSheet } from './CameraDetailSheet';
 import { CameraLayer } from './CameraLayer';
@@ -54,8 +53,8 @@ function openSettings() {
   router.push('/settings');
 }
 
+/** Opens Drive mode. The trip screen sets and clears `driving` for as long as it runs. */
 function startDrive() {
-  useTrip.getState().setDriving(true);
   router.push({ pathname: '/navigate', params: { mode: 'drive' } });
 }
 

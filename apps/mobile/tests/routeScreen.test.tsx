@@ -155,6 +155,27 @@ describe('route preview screen', () => {
     expect(router.push).toHaveBeenCalledWith('/navigate');
   });
 
+  it('Go records the Privacy choice the plan was made with', async () => {
+    // The switch says on, but the plan on screen was made with it off (it has just been
+    // toggled and the new plan isn't in yet): reroutes must follow the plan being driven.
+    mockPlan.mockImplementation(() => ({
+      data: { ...PLAN, mode: 'fastest', recommendedId: 'fast' },
+      loading: false,
+      retry,
+    }));
+    await render(<RoutePreviewScreen />);
+    expect(screen.getByRole('switch', { name: t.privacyRoute })).toBeChecked();
+    await fireEvent.press(screen.getByTestId('route-go'));
+    expect(useTrip.getState().privacy).toBe(false);
+  });
+
+  it('forgets the destination when the route preview closes', async () => {
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    const view = await render(<RoutePreviewScreen />);
+    await view.unmount();
+    expect(useTrip.getState().destination).toBeUndefined();
+  });
+
   it.each([
     ['unavailable', t.unavailableTitle],
     ['no_route', t.noRouteTitle],
