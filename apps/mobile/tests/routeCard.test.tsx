@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import type { PlannedRoutes, ScoredRoute } from '@sightroute/core';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { formatClock, RouteCard } from '../src/components/RouteCard';
+import { routingStrings } from '../src/i18n/routing';
 import type { RouteCameraSummary } from '../src/routing/cameraSummary';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -160,5 +161,33 @@ describe('RouteCard', () => {
     );
     await fireEvent.press(screen.getByRole('radio'));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when the search for a Privacy route could not finish', async () => {
+    const t = routingStrings.route;
+    const plan: PlannedRoutes = { ...PRIVACY_PLAN, degraded: true };
+    await render(
+      <RouteCard route={PRIVATE} plan={plan} cameras={SIX} units="imperial" selected now={NOW} />,
+    );
+    expect(screen.getByText(t.degradedTitle)).toBeOnTheScreen();
+    expect(screen.getByText(t.degradedBody)).toBeOnTheScreen();
+    // The planner may overstate what can't be avoided when it stopped early, so no such claim.
+    expect(screen.queryByText(/can’t be avoided/)).toBeNull();
+    expect(screen.getByRole('radio')).toHaveAccessibleName(new RegExp(t.degradedTitle));
+  });
+
+  it('shows the degraded note only on the recommended route', async () => {
+    const plan: PlannedRoutes = { ...PRIVACY_PLAN, degraded: true };
+    await render(
+      <RouteCard
+        route={FASTEST}
+        plan={plan}
+        cameras={SIX}
+        units="imperial"
+        selected={false}
+        now={NOW}
+      />,
+    );
+    expect(screen.queryByText(routingStrings.route.degradedTitle)).toBeNull();
   });
 });

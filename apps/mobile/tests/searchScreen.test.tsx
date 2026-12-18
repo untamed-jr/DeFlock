@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { LatLng, Place } from '@sightroute/core';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Dimensions, type AlertButton } from 'react-native';
 import { RelayUnavailableError } from '../src/api/relay';
 import SearchScreen from '../src/app/search';
+import { mapStrings } from '../src/i18n/map';
 import { routingStrings } from '../src/i18n/routing';
 import { usePlaces } from '../src/state/places';
 import { useTrip } from '../src/state/trip';
@@ -30,6 +31,16 @@ jest.mock('expo-location', () => ({
   getCurrentPositionAsync: jest.fn(),
   requestForegroundPermissionsAsync: jest.fn(),
 }));
+
+jest.mock('@maplibre/maplibre-react-native', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    Map: ({ children }: { children?: import('react').ReactNode }) =>
+      React.createElement(View, { testID: 'search-map' }, children),
+    Camera: () => null,
+  };
+});
 
 type SearchFn = (text: string, near?: LatLng, signal?: AbortSignal) => Promise<Place[]>;
 const mockAutocomplete = jest.fn<SearchFn>();
@@ -121,5 +132,47 @@ describe('search screen', () => {
     await fireEvent.press(screen.getByTestId('search-retry'));
     await waitFor(() => expect(screen.getByText(CAFE.name)).toBeOnTheScreen());
     expect(mockAutocomplete).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('search screen layout', () => {
+  const initial = Dimensions.get('window');
+  async function setWindow(width: number, height: number) {
+    await act(async () => {
+      Dimensions.set({
+        window: { width, height, scale: 2, fontScale: 1 },
+        screen: { width, height, scale: 2, fontScale: 1 },
+      });
+    });
+  }
+
+  beforeEach(() => {
+    usePlaces.getState().clearAll();
+  });
+  afterEach(async () => {
+    await setWindow(initial.width, initial.height);
+  });
+
+  it('fills a phone screen, with no map behind it', async () => {
+    await setWindow(393, 852);
+    await render(<SearchScreen />);
+    // Top-anchored and full-window, so a keyboard opening can't push the field off screen.
+    expect(screen.getByTestId('adaptive-shell-map')).toContainElement(
+      screen.getByTestId('search-input'),
+    );
+    expect(screen.getByTestId('adaptive-shell-map')).toHaveStyle({ top: 0, height: 852 });
+    expect(screen.queryByTestId('adaptive-shell-panel')).toBeNull();
+    expect(screen.queryByTestId('search-map')).toBeNull();
+  });
+
+  it('uses the side panel on a wide screen, next to a map with its credit', async () => {
+    await setWindow(1280, 800);
+    await render(<SearchScreen />);
+    const panel = screen.getByTestId('adaptive-shell-panel');
+    expect(panel).toContainElement(screen.getByTestId('search-input'));
+    expect(panel).toHaveStyle({ width: 360 });
+    const map = screen.getByTestId('adaptive-shell-map');
+    expect(map).toContainElement(screen.getByTestId('search-map'));
+    expect(map).toContainElement(screen.getByText(mapStrings.attribution));
   });
 });

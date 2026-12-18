@@ -9,9 +9,10 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type TextInputInstance,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -19,8 +20,12 @@ import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
 import { strings } from '../i18n';
 import { routingStrings } from '../i18n/routing';
+import { AdaptiveShell } from '../layout/AdaptiveShell';
+import { computeShellLayout } from '../layout/shellLayout';
+import { useLayoutMode } from '../layout/useLayoutMode';
 import { getSearchBias } from '../routing/location';
-import { PlaceRow } from '../routing/PlaceRow';
+import { SearchMap } from '../routing/SearchMap';
+import { PlaceRow } from '../components/PlaceRow';
 import { MIN_QUERY_LENGTH, usePlaceSearch } from '../routing/usePlaceSearch';
 import { usePlaces } from '../state/places';
 import { useTrip } from '../state/trip';
@@ -70,9 +75,16 @@ function offerRemove(which: 'home' | 'work') {
 /**
  * Search: Home, Work and recent searches until the user types, then debounced autocomplete
  * through the relay, biased to roughly where the phone is (rounded to about 1 km).
+ *
+ * Full-screen on phones. On wide, unfolded and tabletop screens it sits in the adaptive panel
+ * beside (or below) a map of the area being searched, like route preview and navigation.
  */
 export default function SearchScreen() {
   const { colors, radius, spacing, typography, minTouchTarget } = useTheme();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const arrangement = computeShellLayout(useLayoutMode(), window, true).arrangement;
+  const overlay = arrangement === 'overlay';
   const [text, setText] = useState('');
   const [near, setNear] = useState<LatLng | undefined>();
   const input = useRef<TextInputInstance>(null);
@@ -191,10 +203,17 @@ export default function SearchScreen() {
     );
   }
 
-  return (
-    <SafeAreaView
-      edges={['top', 'left', 'right']}
-      style={[styles.fill, { backgroundColor: colors.background }]}
+  const search = (
+    <View
+      style={[
+        styles.fill,
+        {
+          backgroundColor: colors.background,
+          paddingTop: arrangement === 'stacked' ? 0 : insets.top,
+          paddingLeft: insets.left,
+          paddingRight: overlay || arrangement === 'stacked' ? insets.right : 0,
+        },
+      ]}
       testID="search"
     >
       <View style={[styles.column, { paddingHorizontal: spacing.sm, paddingTop: spacing.xs }]}>
@@ -256,13 +275,18 @@ export default function SearchScreen() {
         keyboardDismissMode="on-drag"
         contentContainerStyle={[
           styles.column,
-          { padding: spacing.sm, paddingBottom: spacing.xl, gap: spacing.md },
+          { padding: spacing.sm, paddingBottom: spacing.xl + insets.bottom, gap: spacing.md },
         ]}
       >
         {content}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
+
+  // Phones: search fills the window from the top (so the keyboard never pushes the field off
+  // screen) and no map is drawn. Wider layouts: search in the panel, a map beside or above it.
+  if (overlay) return <AdaptiveShell map={search} panel={null} panelVisible={false} />;
+  return <AdaptiveShell map={<SearchMap near={near} />} panel={search} />;
 }
 
 const styles = StyleSheet.create({

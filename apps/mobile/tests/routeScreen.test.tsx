@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { Place, PlannedRoutes, ScoredRoute } from '@sightroute/core';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import RoutePreviewScreen from '../src/app/route';
+import { mapStrings } from '../src/i18n/map';
 import { routingStrings } from '../src/i18n/routing';
 import type { PlannedRoutesState } from '../src/routing/usePlannedRoutes';
 import { useSettings } from '../src/state/settings';
@@ -34,18 +35,29 @@ jest.mock('expo-location', () => ({
 }));
 jest.mock('@maplibre/maplibre-react-native', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  const passthrough = ({ children }: { children?: unknown }) => children ?? null;
   return {
     Map: ({ children }: { children?: unknown }) => <View testID="map">{children as never}</View>,
     Camera: () => null,
-    GeoJSONSource: passthrough,
+    // Keeps `data`, so tests can see what each source draws.
+    GeoJSONSource: ({ children, id, data }: { children?: unknown; id: string; data: unknown }) => (
+      <View testID={`source-${id}`} {...{ data }}>
+        {children as never}
+      </View>
+    ),
     Layer: () => null,
+    Images: () => null,
   };
 });
 
+// Two cameras with no recorded direction on the test routes' line: a plate reader and a speed
+// camera.
 jest.mock('../src/data/useCameraIndex', () => {
   const { CameraIndex } = jest.requireActual<typeof import('@sightroute/core')>('@sightroute/core');
-  const state = { index: new CameraIndex([]), cameras: [], status: 'ready' };
+  const cameras: import('@sightroute/core').Camera[] = [
+    { id: 'alpr-1', lat: 0.5, lon: 0.5, type: 'alpr', directions: [] },
+    { id: 'speed-1', lat: 0.6, lon: 0.6, type: 'speed', directions: [] },
+  ];
+  const state = { index: new CameraIndex(cameras), cameras, status: 'ready' };
   return { useCameraIndex: () => state };
 });
 
@@ -106,13 +118,40 @@ describe('route preview screen', () => {
     mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
     await render(<RoutePreviewScreen />);
     expect(screen.getByText(DEST.name)).toBeOnTheScreen();
-    expect(screen.getByText(t.attribution)).toBeOnTheScreen();
+    expect(screen.getByText(mapStrings.attribution)).toBeOnTheScreen();
     expect(mockPlan).toHaveBeenLastCalledWith(DEST, true);
     expect(screen.getByRole('switch', { name: t.privacyRoute })).toBeChecked();
     expect(screen.getByText('Avoids 3 of 3 cameras · +5 min')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('switch', { name: t.privacyRoute }));
     expect(mockPlan).toHaveBeenLastCalledWith(DEST, false);
+  });
+
+  it('remembers the last Privacy route choice for the next route preview', async () => {
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    const first = await render(<RoutePreviewScreen />);
+    await fireEvent.press(screen.getByRole('switch', { name: t.privacyRoute }));
+    expect(useSettings.getState().privacyRouteDefault).toBe(false);
+    await first.unmount();
+
+    useTrip.getState().setDestination(DEST);
+    await render(<RoutePreviewScreen />);
+    expect(screen.getByRole('switch', { name: t.privacyRoute })).not.toBeChecked();
+    expect(mockPlan).toHaveBeenLastCalledWith(DEST, false);
+
+    await fireEvent.press(screen.getByRole('switch', { name: t.privacyRoute }));
+    expect(useSettings.getState().privacyRouteDefault).toBe(true);
+  });
+
+  it('draws the camera types Map layers shows, and counts the ones that alert', async () => {
+    useSettings.getState().set({ mapCameraTypes: ['speed'] });
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    expect(within(screen.getByTestId('route-card-private')).getByText('2 cameras')).toBeTruthy();
+    const drawn = screen.getByTestId('source-route-cameras-points').props.data as {
+      features: { properties: { id: string } }[];
+    };
+    expect(drawn.features.map((f) => f.properties.id)).toEqual(['speed-1']);
   });
 
   it('starts with Privacy route off when the setting is off', async () => {
@@ -135,6 +174,27 @@ describe('route preview screen', () => {
     expect(trip.privacy).toBe(true);
     expect(trip.selectedRouteId).toBe('fast');
     expect(router.push).toHaveBeenCalledWith('/navigate');
+  });
+
+  it('Go records the Privacy choice the plan was made with', async () => {
+    // The switch says on, but the plan on screen was made with it off (it has just been
+    // toggled and the new plan isn't in yet): reroutes must follow the plan being driven.
+    mockPlan.mockImplementation(() => ({
+      data: { ...PLAN, mode: 'fastest', recommendedId: 'fast' },
+      loading: false,
+      retry,
+    }));
+    await render(<RoutePreviewScreen />);
+    expect(screen.getByRole('switch', { name: t.privacyRoute })).toBeChecked();
+    await fireEvent.press(screen.getByTestId('route-go'));
+    expect(useTrip.getState().privacy).toBe(false);
+  });
+
+  it('forgets the destination when the route preview closes', async () => {
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    const view = await render(<RoutePreviewScreen />);
+    await view.unmount();
+    expect(useTrip.getState().destination).toBeUndefined();
   });
 
   it.each([

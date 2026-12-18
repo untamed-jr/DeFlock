@@ -83,6 +83,9 @@ export function useNavigation(options: UseNavigationOptions): Navigation {
 
   useEffect(() => {
     const trip = useTrip.getState();
+    // Reroutes plan the way the route being driven was planned: the trip's Privacy route choice
+    // and the camera types avoided when it started, even if Settings change on the way.
+    const avoidTypes = avoidTypesFor(useSettings.getState().avoidEnforcementCameras);
     const session = createNavigationSession(
       {
         mode,
@@ -90,7 +93,7 @@ export function useNavigation(options: UseNavigationOptions): Navigation {
         destination: mode === 'route' ? trip.destination : undefined,
         privacy: trip.privacy,
         getIndex: () => live.current.index,
-        getAvoidTypes: () => avoidTypesFor(useSettings.getState().avoidEnforcementCameras),
+        getAvoidTypes: () => avoidTypes,
         getUnits: () => useSettings.getState().units,
         isMuted: () => live.current.muted,
         onFix: (fix) => live.current.onFix?.(fix),

@@ -40,6 +40,8 @@ import { useSettings } from '../state/settings';
 import { useTheme } from '../theme/useTheme';
 
 const KEEP_AWAKE_TAG = 'sightroute-trip';
+/** Size of the floating mute and recenter buttons. */
+const CONTROL_SIZE = 56;
 /** Cameras drawn on the trip map: those within this distance of the driver. */
 const MAP_CAMERA_RADIUS_METERS = 3000;
 /** The camera list is rebuilt when the driver has moved about this far (0.005° ≈ 500 m). */
@@ -98,6 +100,8 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
 
   const units = useSettings((s) => s.units);
   const alertTypes = useSettings((s) => s.alertTypes);
+  // The trip map draws the Map layers choice; alerts and the next-camera readout use alertTypes.
+  const mapCameraTypes = useSettings((s) => s.mapCameraTypes);
   const alertDistanceMeters = useSettings((s) => s.alertDistanceMeters);
   const alertSound = useSettings((s) => s.alertSound);
   const alertVoice = useSettings((s) => s.alertVoice);
@@ -187,7 +191,7 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
   );
 
   const position = nav.progress?.snapped ?? nav.fix;
-  const mapCameras = useNearbyCameras(index, position, alertTypes);
+  const mapCameras = useNearbyCameras(index, position, mapCameraTypes);
   const nextCamera = useMemo(
     () =>
       mode === 'drive' && index && nav.fix
@@ -240,6 +244,12 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
         following={following}
         onUserPan={onUserPan}
         padding={{ top: topHeight + insets.top, bottom: mapBottomCover }}
+        attributionInsets={{
+          left: Math.max(insets.left, spacing.xs),
+          // Clear of the mute and recenter column.
+          right: Math.max(insets.right, spacing.sm) + CONTROL_SIZE + spacing.xs,
+        }}
+        visibleTypes={mapCameraTypes}
       />
 
       <View
@@ -322,7 +332,7 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
         <IconButton
           icon={muted ? 'volume-off' : 'volume'}
           variant="floating"
-          size={56}
+          size={CONTROL_SIZE}
           selected={muted}
           accessibilityLabel={muted ? navStrings.controls.unmute : navStrings.controls.mute}
           onPress={() => setMuted((m) => !m)}
@@ -332,28 +342,13 @@ function TripScreen({ mode }: { mode: 'route' | 'drive' }) {
           <IconButton
             icon="locate"
             variant="accent"
-            size={56}
+            size={CONTROL_SIZE}
             accessibilityLabel={navStrings.controls.recenter}
             onPress={() => setFollowing(true)}
             testID="recenter-button"
           />
         ) : null}
       </View>
-
-      <Text
-        style={[
-          styles.attribution,
-          typography.caption,
-          {
-            color: colors.text,
-            backgroundColor: colors.surface,
-            left: Math.max(insets.left, spacing.xs) + 36,
-            bottom: mapBottomCover + spacing.xs,
-          },
-        ]}
-      >
-        {navStrings.osmAttribution}
-      </Text>
     </View>
   );
 
@@ -544,13 +539,6 @@ const styles = StyleSheet.create({
   },
   status: { alignSelf: 'center', borderWidth: StyleSheet.hairlineWidth },
   controls: { position: 'absolute', alignItems: 'center' },
-  attribution: {
-    position: 'absolute',
-    paddingHorizontal: 6,
-    borderRadius: 6,
-    overflow: 'hidden',
-    opacity: 0.85,
-  },
   scrim: {
     position: 'absolute',
     top: 0,

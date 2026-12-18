@@ -47,6 +47,9 @@ export function routeCardCopy(
   const recommended = route.id === plan.recommendedId;
   // Without camera data the plan knows nothing about cameras, so it claims nothing about them.
   const privacyPick = cameras !== null && plan.mode === 'privacy' && recommended;
+  // The search around cameras stopped early: the planner's "can't be avoided" count may be too
+  // high, so say what happened instead of making that claim.
+  const degraded = recommended && plan.degraded === true;
   return {
     duration: formatDuration(route.durationSeconds),
     distance: formatDistance(route.distanceMeters, units),
@@ -59,7 +62,10 @@ export function routeCardCopy(
         ? t.avoids(plan.avoidedCount, plan.baselineCameraCount, extraMinutes(route, fastest))
         : undefined,
     unavoidable:
-      privacyPick && plan.unavoidableCount > 0 ? t.unavoidable(plan.unavoidableCount) : undefined,
+      privacyPick && !degraded && plan.unavoidableCount > 0
+        ? t.unavoidable(plan.unavoidableCount)
+        : undefined,
+    degraded: degraded ? { title: t.degradedTitle, body: t.degradedBody } : undefined,
   };
 }
 
@@ -101,6 +107,8 @@ export function RouteCard({
     copy.cameras,
     copy.avoids ?? '',
     copy.unavoidable ?? '',
+    copy.degraded?.title ?? '',
+    copy.degraded?.body ?? '',
   ]);
 
   return (
@@ -172,6 +180,14 @@ export function RouteCard({
         <Text style={[typography.caption, { color: colors.textSecondary }]}>
           {copy.unavoidable}
         </Text>
+      ) : null}
+      {copy.degraded ? (
+        <View style={{ gap: spacing.xxs }} testID={testID ? `${testID}-degraded` : undefined}>
+          <Text style={[typography.bodyStrong, { color: colors.text }]}>{copy.degraded.title}</Text>
+          <Text style={[typography.caption, { color: colors.textSecondary }]}>
+            {copy.degraded.body}
+          </Text>
+        </View>
       ) : null}
     </Pressable>
   );

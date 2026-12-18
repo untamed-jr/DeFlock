@@ -29,6 +29,7 @@ describe('settings store', () => {
       units: 'imperial',
       theme: 'system',
       alertTypes: ['alpr', 'speed', 'red_light'],
+      mapCameraTypes: ['alpr', 'speed', 'red_light'],
       alertSound: true,
       alertVoice: true,
       alertHaptics: true,
@@ -60,11 +61,38 @@ describe('settings store', () => {
     expect(useSettings.getState().units).toBe('imperial');
   });
 
+  it('hydrates settings stored before the map had its own camera types', async () => {
+    await AsyncStorage.setItem(
+      SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        state: { alertTypes: ['speed'], units: 'metric', onboarded: true },
+        version: 1,
+      }),
+    );
+    await useSettings.persist.rehydrate();
+    const state = useSettings.getState();
+    expect(state.mapCameraTypes).toEqual(['alpr', 'speed', 'red_light']);
+    expect(state.alertTypes).toEqual(['speed']);
+    expect(state.units).toBe('metric');
+    expect(state.onboarded).toBe(true);
+  });
+
+  it('keeps map camera types and alert types apart', () => {
+    useSettings.getState().set({ mapCameraTypes: ['alpr'] });
+    expect(useSettings.getState().alertTypes).toEqual(['alpr', 'speed', 'red_light']);
+    useSettings.getState().set({ alertTypes: [] });
+    expect(useSettings.getState().mapCameraTypes).toEqual(['alpr']);
+    expect(sanitizeSettings({ mapCameraTypes: ['red_light', 'bogus'] })).toEqual({
+      mapCameraTypes: ['red_light'],
+    });
+  });
+
   it('resetAll restores the defaults and persists them', async () => {
     useSettings.getState().set({
       units: 'metric',
       theme: 'light',
       alertTypes: [],
+      mapCameraTypes: ['speed'],
       alertDistanceMeters: 800,
       onboarded: true,
     });

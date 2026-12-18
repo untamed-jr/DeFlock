@@ -17,6 +17,9 @@ export interface RouteLayerProps {
   onPressRoute?: (id: string) => void;
 }
 
+/** Extra tap area around a route line, in points: lines are thin under a finger. */
+const ROUTE_HITBOX = { top: 12, bottom: 12, left: 12, right: 12 };
+
 function lines(routes: readonly Route[]): FeatureCollection<LineString, { id: string }> {
   return {
     type: 'FeatureCollection',
@@ -49,6 +52,7 @@ export function RouteLayer({ routes, selectedId, hits, onPressRoute }: RouteLaye
       <GeoJSONSource
         id="routes-alternate"
         data={alternates}
+        hitbox={ROUTE_HITBOX}
         onPress={(e) => {
           const id = e.nativeEvent.features[0]?.properties?.id;
           if (typeof id === 'string' && onPressRoute) {

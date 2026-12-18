@@ -18,22 +18,22 @@ const THEME_OPTIONS: readonly ThemePreference[] = ['system', 'light', 'dark'];
 /**
  * Camera-type toggles and the map theme.
  *
- * The toggles are bound to `settings.alertTypes`: one list decides which cameras the map shows
- * and which ones alert, so what you see is what you get warned about (and Settings → Reset
- * restores both). The sheet says so under the toggles.
+ * The toggles are bound to `settings.mapCameraTypes`: they decide which cameras the maps show
+ * and the nearby list counts, never which ones alert (that is `alertTypes`, set in Settings).
+ * The sheet says so under the toggles.
  */
 export function LayersPanel({ onClose }: { onClose?: () => void }) {
   const { colors, spacing, typography } = useTheme();
-  const alertTypes = useSettings((s) => s.alertTypes);
+  const mapCameraTypes = useSettings((s) => s.mapCameraTypes);
   const theme = useSettings((s) => s.theme);
   const set = useSettings((s) => s.set);
   const l = mapStrings.layersSheet;
 
   const toggleType = (type: CameraType, on: boolean) =>
     set({
-      alertTypes: on
-        ? CAMERA_TYPES.filter((t) => t === type || alertTypes.includes(t))
-        : alertTypes.filter((t) => t !== type),
+      mapCameraTypes: on
+        ? CAMERA_TYPES.filter((t) => t === type || mapCameraTypes.includes(t))
+        : mapCameraTypes.filter((t) => t !== type),
     });
 
   return (
@@ -56,7 +56,7 @@ export function LayersPanel({ onClose }: { onClose?: () => void }) {
           label={strings.cameraTypes[type]}
           icon={cameraIconName[type]}
           iconColor={colors.camera[type]}
-          value={alertTypes.includes(type)}
+          value={mapCameraTypes.includes(type)}
           onValueChange={(on) => toggleType(type, on)}
           divider={i > 0}
         />

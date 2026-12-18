@@ -37,6 +37,8 @@ export interface CameraLayerProps {
    * out to keep invisible polygons off the bridge. Default true.
    */
   showWedges?: boolean;
+  /** A camera to ring, such as the one being alerted. */
+  highlightedId?: string;
   /** Prefix for source and layer ids, when more than one camera layer is on a map. */
   id?: string;
 }
@@ -53,6 +55,7 @@ export function CameraLayer({
   onPressCluster,
   aggregates,
   showWedges = true,
+  highlightedId,
   id = 'cameras',
 }: CameraLayerProps) {
   const { colors } = useTheme();
@@ -118,6 +121,14 @@ export function CameraLayer({
           filter={styles.clusterFilter}
           layout={styles.clusterLabel.layout}
           paint={styles.clusterLabel.paint}
+        />
+        {/* Always mounted, so it keeps its place under the markers; matches nothing when no
+            camera is highlighted (no camera id is empty). */}
+        <Layer
+          type="circle"
+          id={`${id}-highlight`}
+          filter={['all', styles.singleFilter, ['==', ['get', 'id'], highlightedId ?? '']]}
+          paint={styles.cameraHighlight}
         />
         <Layer
           type="circle"

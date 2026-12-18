@@ -5,6 +5,7 @@ import { Alert, type AlertButton } from 'react-native';
 import SettingsScreen from '../src/app/settings';
 import { formatUpdatedAgo } from '../src/components/CameraDataStatusRow';
 import { strings } from '../src/i18n';
+import { mapStrings } from '../src/i18n/map';
 import { useCameraDataStatus } from '../src/state/cameraData';
 import { usePlaces } from '../src/state/places';
 import { DEFAULT_SETTINGS, useSettings } from '../src/state/settings';
@@ -36,6 +37,9 @@ describe('settings screen', () => {
 
     await fireEvent.press(screen.getByRole('switch', { name: strings.cameraTypes.speed }));
     expect(useSettings.getState().alertTypes).toEqual(['alpr', 'red_light']);
+    // Alerts only: the map still shows speed cameras.
+    expect(useSettings.getState().mapCameraTypes).toEqual(['alpr', 'speed', 'red_light']);
+    expect(screen.getByText(mapStrings.settingsAlertTypesNote)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('switch', { name: strings.cameraTypes.speed }));
     expect(useSettings.getState().alertTypes).toEqual(['alpr', 'speed', 'red_light']);
   });
@@ -95,7 +99,13 @@ describe('settings screen data actions', () => {
   });
 
   it('resets settings in one write without leaving onboarding done', async () => {
-    useSettings.getState().set({ units: 'metric', alertVoice: false, onboarded: true });
+    useSettings.getState().set({
+      units: 'metric',
+      alertVoice: false,
+      alertTypes: ['alpr'],
+      mapCameraTypes: ['speed'],
+      onboarded: true,
+    });
     const seen: boolean[] = [];
     const unsubscribe = useSettings.subscribe((state) => seen.push(state.onboarded));
     await render(<SettingsScreen />);

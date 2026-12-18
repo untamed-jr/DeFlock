@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
 
 import NavigateScreen from '../src/app/navigate';
+import { mapStrings } from '../src/i18n/map';
 import { navStrings } from '../src/i18n/nav';
 import { useSettings } from '../src/state/settings';
 import { useTrip } from '../src/state/trip';
@@ -30,6 +31,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     Camera: stub('Camera'),
     GeoJSONSource: stub('GeoJSONSource'),
     Layer: stub('Layer'),
+    Images: () => null,
   };
 });
 const mockParams: { mode?: string } = {};
@@ -156,7 +158,7 @@ describe('navigate screen', () => {
     expect(screen.getByTestId('maneuver-distance')).toHaveTextContent('0.6 mi');
     expect(screen.getByTestId('trip-distance-left')).toHaveTextContent('0.6 mi');
     expect(screen.getByTestId('trip-time-left')).toHaveTextContent('2 min');
-    expect(screen.getByText(navStrings.osmAttribution)).toBeOnTheScreen();
+    expect(screen.getByText(mapStrings.attribution)).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: navStrings.tripBar.endTripLabel }));
     expect(alert).toHaveBeenCalledTimes(1);

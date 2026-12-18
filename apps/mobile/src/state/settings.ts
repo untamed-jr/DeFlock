@@ -8,7 +8,10 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export interface SettingsData {
   units: Units;
   theme: ThemePreference;
+  /** Camera types that alert. Set in Settings; alerts read only this. */
   alertTypes: CameraType[];
+  /** Camera types drawn on the maps and listed nearby. Set in Map layers; never affects alerts. */
+  mapCameraTypes: CameraType[];
   alertSound: boolean;
   alertVoice: boolean;
   alertHaptics: boolean;
@@ -33,6 +36,7 @@ export const DEFAULT_SETTINGS: Readonly<SettingsData> = Object.freeze({
   units: 'imperial',
   theme: 'system',
   alertTypes: [...CAMERA_TYPES],
+  mapCameraTypes: [...CAMERA_TYPES],
   alertSound: true,
   alertVoice: true,
   alertHaptics: true,
@@ -44,7 +48,11 @@ export const DEFAULT_SETTINGS: Readonly<SettingsData> = Object.freeze({
 });
 
 function freshDefaults(): SettingsData {
-  return { ...DEFAULT_SETTINGS, alertTypes: [...DEFAULT_SETTINGS.alertTypes] };
+  return {
+    ...DEFAULT_SETTINGS,
+    alertTypes: [...DEFAULT_SETTINGS.alertTypes],
+    mapCameraTypes: [...DEFAULT_SETTINGS.mapCameraTypes],
+  };
 }
 
 function pickData(state: SettingsState): SettingsData {
@@ -66,8 +74,10 @@ export function sanitizeSettings(stored: unknown): Partial<SettingsData> {
   const s = stored;
   if (s.units === 'imperial' || s.units === 'metric') out.units = s.units;
   if (s.theme === 'system' || s.theme === 'light' || s.theme === 'dark') out.theme = s.theme;
-  if (Array.isArray(s.alertTypes)) {
-    out.alertTypes = CAMERA_TYPES.filter((t) => (s.alertTypes as unknown[]).includes(t));
+  for (const key of ['alertTypes', 'mapCameraTypes'] as const) {
+    const v = s[key];
+    // Missing (settings stored by an older version) keeps the default.
+    if (Array.isArray(v)) out[key] = CAMERA_TYPES.filter((t) => (v as unknown[]).includes(t));
   }
   if (typeof s.alertDistanceMeters === 'number' && Number.isFinite(s.alertDistanceMeters)) {
     out.alertDistanceMeters = s.alertDistanceMeters;

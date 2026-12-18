@@ -5,6 +5,7 @@ import * as TaskManager from 'expo-task-manager';
 import { navStrings } from '../i18n/nav';
 import { palette } from '../theme/tokens';
 import { toFix, type LocationLike } from './fix';
+import { requestTripNotificationPermission } from './notificationPermission';
 
 /**
  * Trip location tracking: one stream of fixes while a navigation or Drive session is active,
@@ -173,8 +174,10 @@ async function startSession(
   session = mine;
 
   let watch: Location.LocationSubscription | null = null;
+  let serviceStarted = false;
   try {
     await Location.startLocationUpdatesAsync(TRIP_LOCATION_TASK, taskOptions(mode));
+    serviceStarted = true;
   } catch {
     // Expo Go, a refused foreground-service start, or no task manager: foreground-only updates.
     try {
@@ -191,6 +194,10 @@ async function startSession(
       throw new TripTrackingError('unavailable');
     }
   }
+
+  // Android 13+: the service's notification is hidden without this permission. Asked only now,
+  // after the location prompt has been answered, and never waited on.
+  if (serviceStarted) requestTripNotificationPermission();
 
   let stopping: Promise<void> | null = null;
   const stopAsync = (): Promise<void> => {

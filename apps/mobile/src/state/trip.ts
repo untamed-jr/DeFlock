@@ -5,7 +5,13 @@ import { create } from 'zustand';
  * The trip being planned or driven. In-memory only, never persisted: trips stay on the phone
  * and disappear when the app is closed.
  *
- * Owned by search/route preview (Task 10); read by navigation (Task 11).
+ * Who sets and clears what:
+ * - `destination`: set by search (`setDestination`, which also drops any earlier plan); cleared
+ *   when the route preview closes, the trip ends or the driver arrives (`clear`).
+ * - `planned`, `selectedRouteId`, `privacy`: set by the route preview's Go (`setPlanned`,
+ *   `selectRoute`) and by navigation after a reroute; cleared with the destination.
+ * - `navigating`: owned by the navigation screen while it is mounted.
+ * - `driving`: owned by the Drive screen while it is mounted (`setDriving`); `clear` leaves it.
  */
 export interface TripState {
   destination?: Place;
@@ -22,6 +28,7 @@ export interface TripState {
   selectRoute(id: string): void;
   setNavigating(navigating: boolean): void;
   setDriving(driving: boolean): void;
+  /** Forgets the planned trip and ends navigation, back to a fresh start. Drive mode is separate. */
   clear(): void;
 }
 
@@ -41,6 +48,7 @@ export const useTrip = create<TripState>((set) => ({
       destination: undefined,
       planned: undefined,
       selectedRouteId: undefined,
+      privacy: true,
       navigating: false,
     }),
 }));

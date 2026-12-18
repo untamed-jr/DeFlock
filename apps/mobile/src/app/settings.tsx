@@ -9,6 +9,7 @@ import { Screen } from '../components/Screen';
 import { Segmented } from '../components/Segmented';
 import { Toggle } from '../components/Toggle';
 import { strings } from '../i18n';
+import { mapStrings } from '../i18n/map';
 import { useCameraDataStatus } from '../state/cameraData';
 import { usePlaces } from '../state/places';
 import {
@@ -63,6 +64,7 @@ export default function SettingsScreen() {
           useSettings.getState().set({
             ...DEFAULT_SETTINGS,
             alertTypes: [...DEFAULT_SETTINGS.alertTypes],
+            mapCameraTypes: [...DEFAULT_SETTINGS.mapCameraTypes],
             onboarded: true,
           }),
       },
@@ -116,6 +118,9 @@ export default function SettingsScreen() {
           />
         ))}
       </Card>
+      <Text style={[typography.caption, { color: colors.textSecondary }]}>
+        {mapStrings.settingsAlertTypesNote}
+      </Text>
 
       <Card title={s.sections.privacyRoute} flush>
         <Toggle

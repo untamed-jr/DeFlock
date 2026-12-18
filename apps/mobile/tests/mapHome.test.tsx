@@ -199,9 +199,15 @@ describe('map home', () => {
   });
 
   it('counts only the camera types shown on the map', async () => {
-    useSettings.getState().set({ alertTypes: ['speed'] });
+    useSettings.getState().set({ mapCameraTypes: ['speed'] });
     await render(<Home />);
     expect(await screen.findByLabelText('1 camera within 1 mile')).toBeOnTheScreen();
+  });
+
+  it('keeps showing a camera type whose alerts are off', async () => {
+    useSettings.getState().set({ alertTypes: ['speed'] });
+    await render(<Home />);
+    expect(await screen.findByLabelText('3 cameras within 1 mile')).toBeOnTheScreen();
   });
 
   it('centers on the US and offers to turn on location when permission is denied', async () => {
@@ -224,7 +230,7 @@ describe('map home', () => {
     await render(<Home />);
 
     await fireEvent.press(screen.getByRole('button', { name: mapStrings.drive }));
-    expect(useTrip.getState().driving).toBe(true);
+    // The Drive screen sets `driving` while it runs (see tripFlow.test), not the button.
     expect(router.push).toHaveBeenCalledWith({ pathname: '/navigate', params: { mode: 'drive' } });
 
     await fireEvent.press(screen.getByRole('search', { name: mapStrings.searchLabel }));
@@ -306,13 +312,16 @@ describe('map home', () => {
     );
   });
 
-  it('shows layer toggles bound to the alert types', async () => {
+  it('shows layer toggles for the map only, leaving alerts on', async () => {
     await render(<Home />);
     await fireEvent.press(screen.getByRole('button', { name: mapStrings.layers }));
 
     expect(screen.getByTestId('layers-panel')).toBeOnTheScreen();
+    expect(screen.getByText(mapStrings.layersSheet.camerasNote)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('switch', { name: 'Speed cameras' }));
-    expect(useSettings.getState().alertTypes).toEqual(['alpr', 'red_light']);
+    expect(useSettings.getState().mapCameraTypes).toEqual(['alpr', 'red_light']);
+    expect(useSettings.getState().alertTypes).toEqual(['alpr', 'speed', 'red_light']);
+    expect(await screen.findByLabelText('2 cameras within 1 mile')).toBeOnTheScreen();
     await fireEvent.press(
       screen.getByRole('radio', { name: `${mapStrings.layersSheet.theme}: Dark` }),
     );

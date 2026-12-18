@@ -1,6 +1,6 @@
 import type { Place, PlannedRoutes, ScoredRoute } from '@sightroute/core';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -128,6 +128,10 @@ export default function RoutePreviewScreen() {
     }, [destination]),
   );
 
+  // The preview owns the trip being planned: once it closes (back to search, or popped with the
+  // trip after it ends) nothing of that trip is kept.
+  useEffect(() => () => useTrip.getState().clear(), []);
+
   if (!destination) return null;
   return <RoutePreview destination={destination} />;
 }
@@ -143,7 +147,12 @@ function RoutePreview({ destination }: { destination: Place }) {
   const units = useSettings((s) => s.units);
   const alertTypes = useSettings((s) => s.alertTypes);
   const avoidEnforcement = useSettings((s) => s.avoidEnforcementCameras);
+  // Starts from the last choice made here (or in Settings), and remembers a new one.
   const [privacy, setPrivacy] = useState(() => useSettings.getState().privacyRouteDefault);
+  const onPrivacyChange = (value: boolean) => {
+    setPrivacy(value);
+    useSettings.getState().set({ privacyRouteDefault: value });
+  };
   const { index } = useCameraIndex();
 
   const { data, error, loading, retry } = usePlannedRoutes(destination, privacy);
@@ -158,7 +167,13 @@ function RoutePreview({ destination }: { destination: Place }) {
       new Map((data?.routes ?? []).map((r) => [r.id, summarizeRouteCameras(r, index, alertTypes)])),
     [data, index, alertTypes],
   );
-  const selectedHits = summaries.get(selectedId ?? '')?.hits ?? EMPTY_SUMMARY.hits;
+  // Cards count the cameras that alert; the map draws the ones Map layers shows.
+  const mapCameraTypes = useSettings((s) => s.mapCameraTypes);
+  const allSelectedHits = summaries.get(selectedId ?? '')?.hits ?? EMPTY_SUMMARY.hits;
+  const selectedHits = useMemo(
+    () => allSelectedHits.filter((h) => mapCameraTypes.includes(h.camera.type)),
+    [allSelectedHits, mapCameraTypes],
+  );
 
   const [panelHeight, setPanelHeight] = useState(0);
   const onPanelLayout = (e: LayoutChangeEvent) => setPanelHeight(e.nativeEvent.layout.height);
@@ -166,7 +181,9 @@ function RoutePreview({ destination }: { destination: Place }) {
   const onGo = () => {
     if (!data || !selectedId) return;
     const trip = useTrip.getState();
-    trip.setPlanned(data, privacy);
+    // The plan's own record, not the switch: right after a toggle the switch can be ahead of the
+    // plan on screen, and reroutes must follow the plan being driven.
+    trip.setPlanned(data, data.mode === 'privacy');
     trip.selectRoute(selectedId);
     router.push('/navigate');
   };
@@ -267,7 +284,7 @@ function RoutePreview({ destination }: { destination: Place }) {
           label={t.privacyRoute}
           description={avoidEnforcement ? t.privacyRouteHintAll : t.privacyRouteHint}
           value={privacy}
-          onValueChange={setPrivacy}
+          onValueChange={onPrivacyChange}
           testID="privacy-route-toggle"
         />
       </View>

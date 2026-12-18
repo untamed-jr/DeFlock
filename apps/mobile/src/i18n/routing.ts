@@ -55,9 +55,10 @@ export const routingStrings = {
       }`,
     unavoidable: (n: number) =>
       `${n} ${n === 1 ? 'camera' : 'cameras'} can’t be avoided on this trip`,
+    degradedTitle: 'Couldn’t finish finding a Privacy route',
+    degradedBody: 'Showing the best route found so far.',
     cardLabel: (parts: string[]) => parts.filter(Boolean).join(', '),
     selectHint: 'Selects this route',
-    attribution: '© OpenStreetMap contributors',
     mapLabel: 'Map of the routes',
   },
 } as const;

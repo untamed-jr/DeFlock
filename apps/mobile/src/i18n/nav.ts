@@ -108,6 +108,4 @@ export const navStrings = {
     driveTitle: 'Camera alerts are on',
     driveBody: 'Sightroute warns you as you approach a camera',
   },
-
-  osmAttribution: '© OpenStreetMap contributors',
 } as const;

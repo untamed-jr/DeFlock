@@ -20,7 +20,6 @@ import { AdaptiveShell } from '../layout/AdaptiveShell';
 import { computeShellLayout } from '../layout/shellLayout';
 import { useLayoutMode } from '../layout/useLayoutMode';
 import { useSettings } from '../state/settings';
-import { useTrip } from '../state/trip';
 import { useTheme } from '../theme/useTheme';
 import { CameraDetailSheet } from './CameraDetailSheet';
 import { CameraLayer } from './CameraLayer';
@@ -54,8 +53,8 @@ function openSettings() {
   router.push('/settings');
 }
 
+/** Opens Drive mode. The trip screen sets and clears `driving` for as long as it runs. */
 function startDrive() {
-  useTrip.getState().setDriving(true);
   router.push({ pathname: '/navigate', params: { mode: 'drive' } });
 }
 
@@ -72,7 +71,8 @@ export function MapScreen() {
   const mapRect = computeShellLayout(mode, window, wide).map;
 
   const { index } = useCameraIndex();
-  const types = useSettings((s) => s.alertTypes);
+  // Drawn on the map and counted nearby: the Map layers choice, never the alert types.
+  const types = useSettings((s) => s.mapCameraTypes);
   const units = useSettings((s) => s.units);
   const location = useUserLocation();
   const position = location.position;

@@ -366,6 +366,34 @@ describe('navigation session', () => {
     expect(t.session.getSnapshot().route?.id).toBe('east');
   });
 
+  it('ignores a reroute that finishes after arrival, so the cleared trip stays clear', async () => {
+    let resolve: ((p: PlannedRoutes) => void) | undefined;
+    let signal: AbortSignal | undefined;
+    const planRoutes = jest.fn<NavDeps['planRoutes']>(
+      (_provider, _req, _index, opts) =>
+        new Promise<PlannedRoutes>((r) => {
+          resolve = r;
+          signal = opts.signal;
+        }),
+    );
+    const t = setup({ deps: { planRoutes } });
+    t.session.start();
+    await flush();
+    // Off the route near the end: a reroute starts...
+    t.fix(fixAt(1850, 300));
+    t.fix(fixAt(1860, 300));
+    expect(t.session.getSnapshot().rerouting).toBe(true);
+    // ...and the driver reaches the destination another way before it comes back.
+    t.fix(fixAt(1985));
+    expect(t.session.getSnapshot().status).toBe('arrived');
+    expect(signal?.aborted).toBe(true);
+    resolve?.(planOf(eastRoute('late')));
+    await flush();
+    expect(t.config.onReroute).not.toHaveBeenCalled();
+    expect(t.session.getSnapshot().route?.id).toBe('east');
+    expect(t.session.getSnapshot().rerouting).toBe(false);
+  });
+
   it('seeds the snap at the start of the route, so a round trip does not snap to its end', async () => {
     const out = eastRoute('loop', 1000);
     // Out and back along the same street: the last point is the first.

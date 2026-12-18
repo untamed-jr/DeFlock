@@ -17,6 +17,7 @@ interface Mocks {
   };
   executor: () => Executor;
   watchRemove: jest.Mock;
+  askNotifications: jest.Mock;
   watchCallback: () => (l: unknown) => void;
 }
 
@@ -47,6 +48,10 @@ function load(setup: (m: Mocks['location']) => void = () => undefined) {
     }),
   };
   setup(location);
+  const askNotifications = jest.fn();
+  jest.doMock('../src/nav/notificationPermission', () => ({
+    requestTripNotificationPermission: askNotifications,
+  }));
   jest.doMock('expo-location', () => ({
     ...location,
     Accuracy: { BestForNavigation: 6 },
@@ -65,6 +70,7 @@ function load(setup: (m: Mocks['location']) => void = () => undefined) {
     mod,
     location,
     watchRemove,
+    askNotifications,
     executor: () => executor!,
     watchCallback: () => watchCallback!,
   };
@@ -148,6 +154,36 @@ describe('trip location tracking', () => {
     expect(location.requestBackgroundPermissionsAsync).not.toHaveBeenCalled();
     expect(location.startLocationUpdatesAsync).not.toHaveBeenCalled();
     expect(mod.isTripTrackingActive()).toBe(false);
+  });
+
+  it('asks to show the trip notification once location is granted and the service started', async () => {
+    const { mod, location, askNotifications } = load((l) => {
+      l.getForegroundPermissionsAsync.mockResolvedValue(denied);
+    });
+    location.startLocationUpdatesAsync.mockImplementation(async () => {
+      // Never in parallel with the location prompt: Android drops one of the two.
+      expect(location.requestForegroundPermissionsAsync).toHaveBeenCalled();
+      expect(askNotifications).not.toHaveBeenCalled();
+    });
+    const stop = await mod.startTripTracking(() => undefined, { mode: 'drive' });
+    expect(askNotifications).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('does not ask about notifications when there is no service notification', async () => {
+    const watching = load((l) => {
+      l.startLocationUpdatesAsync.mockRejectedValue(new Error('Foreground service not allowed'));
+    });
+    const stop = await watching.mod.startTripTracking(() => undefined);
+    expect(watching.askNotifications).not.toHaveBeenCalled();
+    stop();
+
+    const refused = load((l) => {
+      l.getForegroundPermissionsAsync.mockResolvedValue(denied);
+      l.requestForegroundPermissionsAsync.mockResolvedValue(denied);
+    });
+    await expect(refused.mod.startTripTracking(() => undefined)).rejects.toBeDefined();
+    expect(refused.askNotifications).not.toHaveBeenCalled();
   });
 
   it('forwards task fixes oldest first and never the same one twice', async () => {
