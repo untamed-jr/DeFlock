@@ -58,6 +58,12 @@ jest.mock('../src/alerts/sounds', () => ({
   releaseAlertAudio: jest.fn(),
   SOUND_DURATION_MS: { chime: 700, soft: 350 },
 }));
+// Keep camera data in its loading state: the real loader would read the bundled snapshot and
+// fetch the manifest.
+jest.mock('../src/data/useCameraIndex', () => ({
+  useCameraIndex: () => ({ index: null, cameras: [], status: 'loading' }),
+  getCameraIndex: () => null,
+}));
 jest.mock('expo-task-manager', () => ({
   defineTask: jest.fn(),
   isTaskRegisteredAsync: jest.fn(async () => false),
@@ -208,7 +214,7 @@ describe('navigate screen', () => {
     await settle();
     expect(screen.getByTestId('drive-header')).toBeOnTheScreen();
     expect(screen.getByTestId('drive-speed')).toHaveTextContent('--');
-    // Camera data hasn't loaded in this test (the contract placeholder returns null).
+    // Camera data is mocked as still loading in this test.
     expect(screen.getByText(navStrings.status.camerasLoading)).toBeOnTheScreen();
 
     await deliver(fixAt(100, 0, { speed: 13.4 }));
