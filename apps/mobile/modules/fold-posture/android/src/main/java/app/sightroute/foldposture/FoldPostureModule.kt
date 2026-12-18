@@ -22,6 +22,7 @@ private const val EVENT_POSTURE_CHANGE = "onPostureChange"
  *   matches React Native's useWindowDimensions.
  */
 class FoldPostureModule : Module() {
+  // Guarded by `this`: `getPosture` runs on the JS thread, the lifecycle callbacks on others.
   private var job: Job? = null
   private var trackedActivity: WeakReference<Activity>? = null
 
@@ -47,6 +48,8 @@ class FoldPostureModule : Module() {
     OnDestroy { stopTracking() }
   }
 
+  /** Starts one collector for the current Activity. Idempotent and safe from any thread. */
+  @Synchronized
   private fun startTracking() {
     val activity = appContext.currentActivity ?: return
     if (job?.isActive == true && trackedActivity?.get() === activity) return
@@ -59,6 +62,8 @@ class FoldPostureModule : Module() {
     }
   }
 
+  /** Reentrant from `startTracking` (same monitor). Idempotent and safe from any thread. */
+  @Synchronized
   private fun stopTracking() {
     job?.cancel()
     job = null
