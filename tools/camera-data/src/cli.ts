@@ -1,8 +1,8 @@
-import { readFile } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { readFile, rename } from 'node:fs/promises';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { buildOutputs, formatReport, writeOutputs, type BuildOutputs } from './build';
+import { buildOutputs, DATASET_FILE, formatReport, writeOutputs, type BuildOutputs } from './build';
 import { normalizeElements, type NormalizeReport } from './normalize';
 import {
   buildQuery,
@@ -19,6 +19,13 @@ const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 /** Where `--app-snapshot` puts the copy bundled into the mobile app. */
 export const APP_SNAPSHOT_DIR = resolve(REPO_ROOT, 'apps/mobile/assets/data');
 
+/**
+ * File name of the dataset in the app snapshot. The bytes are the same as `cameras.v1.json`,
+ * but the app bundles it as a Metro asset (loaded from disk at run time, never parsed into the
+ * JS bundle), and Metro treats `.json` as source, so it gets its own extension.
+ */
+export const APP_SNAPSHOT_FILE = 'cameras.v1.camdata';
+
 export const USAGE = `Usage: npm run build -w tools/camera-data -- --out <dir> [options]
 
 Builds the camera dataset (cameras.v1.json + manifest.json) from OpenStreetMap.
@@ -29,6 +36,7 @@ Options:
   --endpoint <url>    Overpass interpreter URL (default: ${OVERPASS_ENDPOINT})
   --min-count <n>     Fail without writing if fewer than n cameras are found (default: 0)
   --app-snapshot      Also write the files to apps/mobile/assets/data
+                      (the dataset as ${APP_SNAPSHOT_FILE})
   --help              Show this help
 
 Relative paths resolve against the directory npm was run from.`;
@@ -123,6 +131,10 @@ export async function run(argv: string[], deps: RunDeps = {}): Promise<RunResult
   if (values['app-snapshot']) {
     result.appSnapshotDir = deps.appSnapshotDir ?? APP_SNAPSHOT_DIR;
     await writeOutputs(result.appSnapshotDir, outputs);
+    await rename(
+      join(result.appSnapshotDir, DATASET_FILE),
+      join(result.appSnapshotDir, APP_SNAPSHOT_FILE),
+    );
   }
 
   stdout(formatReport(report, outputs.manifest));

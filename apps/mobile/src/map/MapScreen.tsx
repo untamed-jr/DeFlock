@@ -1,0 +1,302 @@
+import {
+  Camera as MapCamera,
+  Map as MapView,
+  NativeUserLocation,
+  type CameraRef,
+  type LngLat,
+  type MapRef,
+  type ViewState,
+} from '@maplibre/maplibre-react-native';
+import type { BBox, Camera, CameraIndex, CameraType } from '@sightroute/core';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { IconButton } from '../components/IconButton';
+import { useCameraIndex } from '../data/useCameraIndex';
+import { mapStrings } from '../i18n/map';
+import { AdaptiveShell } from '../layout/AdaptiveShell';
+import { computeShellLayout } from '../layout/shellLayout';
+import { useLayoutMode } from '../layout/useLayoutMode';
+import { useSettings } from '../state/settings';
+import { useTrip } from '../state/trip';
+import { useTheme } from '../theme/useTheme';
+import { CameraDetailSheet } from './CameraDetailSheet';
+import { CameraLayer } from './CameraLayer';
+import {
+  bboxFromBounds,
+  countNearby,
+  needsRefeed,
+  selectViewport,
+  type ViewportSelection,
+} from './cameraFeatures';
+import { LayersSheet } from './LayersSheet';
+import { NearbyPanel } from './NearbyPanel';
+import { Attribution, DriveButton, LocationBanner, NearbyBadge, SearchBar } from './overlays';
+import { MAP_STYLE_URLS, US_CENTER, US_ZOOM, USER_ZOOM } from './styles';
+import { useUserLocation } from './useUserLocation';
+
+interface Feed {
+  index: CameraIndex;
+  types: readonly CameraType[];
+  selection: ViewportSelection;
+}
+
+const EASE_MS = 600;
+
+function openSearch() {
+  router.push('/search');
+}
+
+function openSettings() {
+  router.push('/settings');
+}
+
+function startDrive() {
+  useTrip.getState().setDriving(true);
+  router.push({ pathname: '/navigate', params: { mode: 'drive' } });
+}
+
+/**
+ * The map home: a full-bleed map of cameras around the user, with search, layers, recenter and
+ * Drive. On wide and unfolded screens a side panel lists nearby cameras and quick actions.
+ */
+export function MapScreen() {
+  const { colors, scheme, spacing } = useTheme();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const mode = useLayoutMode();
+  const wide = computeShellLayout(mode, window, true).arrangement !== 'overlay';
+  const mapRect = computeShellLayout(mode, window, wide).map;
+
+  const { index } = useCameraIndex();
+  const types = useSettings((s) => s.alertTypes);
+  const units = useSettings((s) => s.units);
+  const location = useUserLocation();
+  const position = location.position;
+
+  const mapRef = useRef<MapRef>(null);
+  const cameraRef = useRef<CameraRef>(null);
+  const [view, setView] = useState<{ bbox: BBox; zoom: number } | null>(null);
+  const [feed, setFeed] = useState<Feed | null>(null);
+  const [following, setFollowing] = useState(false);
+  const [selected, setSelected] = useState<Camera | null>(null);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const centeredOnUser = useRef(false);
+
+  // Feed the layer only the cameras around the view, and only when the view leaves that area.
+  useEffect(() => {
+    if (!index || !view) return;
+    setFeed((prev) =>
+      prev &&
+      prev.index === index &&
+      prev.types === types &&
+      !needsRefeed(prev.selection, view.bbox, view.zoom)
+        ? prev
+        : { index, types, selection: selectViewport(index, view.bbox, view.zoom, types) },
+    );
+  }, [index, view, types]);
+
+  const showUser = useCallback(
+    (zoom?: number) => {
+      if (!position) return;
+      cameraRef.current?.easeTo({
+        center: [position.lon, position.lat],
+        zoom: zoom ?? Math.max(view?.zoom ?? USER_ZOOM, USER_ZOOM),
+        duration: EASE_MS,
+      });
+      setFollowing(true);
+    },
+    [position, view?.zoom],
+  );
+
+  // Follow the user once their first position arrives.
+  useEffect(() => {
+    if (!position || centeredOnUser.current) return;
+    centeredOnUser.current = true;
+    showUser(USER_ZOOM);
+  }, [position, showUser]);
+
+  const onViewState = (state: ViewState) =>
+    setView({ bbox: bboxFromBounds(state.bounds), zoom: state.zoom });
+
+  const zoomInAt = (center: LngLat) => {
+    setFollowing(false);
+    cameraRef.current?.easeTo({ center, zoom: (view?.zoom ?? US_ZOOM) + 2, duration: EASE_MS });
+  };
+
+  const selectCamera = (camera: Camera) => {
+    setLayersOpen(false);
+    setSelected(camera);
+  };
+
+  const recenter = () => {
+    if (location.permission === 'granted' && position) showUser();
+    else void location.request();
+  };
+
+  const nearby = useMemo(
+    () => (index && position ? countNearby(index, position, types) : undefined),
+    [index, position, types],
+  );
+
+  const granted = location.permission === 'granted';
+  const edge = {
+    top: mapRect.y === 0 ? insets.top : 0,
+    bottom: mapRect.y + mapRect.height >= window.height ? insets.bottom : 0,
+    left: mapRect.x === 0 ? insets.left : 0,
+    right: mapRect.x + mapRect.width >= window.width ? insets.right : 0,
+  };
+  const side = spacing.sm;
+
+  const map = (
+    <View style={styles.fill} testID="map-home">
+      <MapView
+        ref={mapRef}
+        style={styles.fill}
+        mapStyle={MAP_STYLE_URLS[scheme]}
+        attribution={false}
+        logo={false}
+        compass
+        compassPosition={{ top: edge.top + 128, right: edge.right + side }}
+        tintColor={colors.accent}
+        onDidFinishLoadingMap={() => {
+          mapRef.current
+            ?.getViewState()
+            .then(onViewState)
+            .catch(() => undefined);
+        }}
+        onRegionDidChange={(e) => onViewState(e.nativeEvent)}
+        onPress={() => setSelected(null)}
+        testID="map-view"
+      >
+        <MapCamera
+          ref={cameraRef}
+          initialViewState={{ center: [US_CENTER.lon, US_CENTER.lat], zoom: US_ZOOM }}
+          trackUserLocation={following ? 'default' : undefined}
+          onTrackUserLocationChange={(e) => {
+            if (!e.nativeEvent.trackUserLocation) setFollowing(false);
+          }}
+        />
+        {feed ? (
+          <CameraLayer
+            cameras={feed.selection.cameras}
+            aggregates={feed.selection.aggregates}
+            visibleTypes={types}
+            onPress={selectCamera}
+            onPressCluster={zoomInAt}
+          />
+        ) : null}
+        {granted ? <NativeUserLocation /> : null}
+      </MapView>
+
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.top,
+          {
+            top: edge.top + spacing.xs,
+            left: edge.left + side,
+            right: edge.right + side,
+            gap: spacing.xs,
+          },
+        ]}
+      >
+        <View style={[styles.row, { gap: spacing.xs }]} pointerEvents="box-none">
+          {wide ? (
+            <View style={styles.fill} pointerEvents="none" />
+          ) : (
+            <View style={styles.fill}>
+              <SearchBar onPress={openSearch} />
+            </View>
+          )}
+          <IconButton
+            icon="settings"
+            variant="floating"
+            accessibilityLabel={mapStrings.settings}
+            onPress={openSettings}
+            testID="map-settings"
+          />
+        </View>
+        {nearby !== undefined ? <NearbyBadge count={nearby} units={units} /> : null}
+        {location.permission === 'denied' ? <LocationBanner onEnable={location.request} /> : null}
+      </View>
+
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.bottom,
+          {
+            bottom: edge.bottom + side,
+            left: edge.left + side,
+            right: edge.right + side,
+            gap: spacing.sm,
+          },
+        ]}
+      >
+        <View style={styles.fill} pointerEvents="box-none">
+          <Attribution />
+        </View>
+        <View style={[styles.column, { gap: spacing.sm }]} pointerEvents="box-none">
+          {wide ? null : (
+            <IconButton
+              icon="layers"
+              variant="floating"
+              accessibilityLabel={mapStrings.layers}
+              accessibilityHint={mapStrings.layersHint}
+              onPress={() => setLayersOpen(true)}
+              testID="map-layers"
+            />
+          )}
+          <IconButton
+            icon="locate"
+            variant="floating"
+            accessibilityLabel={mapStrings.recenter}
+            accessibilityHint={mapStrings.recenterHint}
+            selected={following}
+            onPress={recenter}
+            testID="map-recenter"
+          />
+          {wide ? null : <DriveButton onPress={startDrive} />}
+        </View>
+      </View>
+
+      {selected ? (
+        <CameraDetailSheet camera={selected} onClose={() => setSelected(null)} />
+      ) : layersOpen ? (
+        <LayersSheet onClose={() => setLayersOpen(false)} />
+      ) : null}
+    </View>
+  );
+
+  return (
+    <AdaptiveShell
+      map={map}
+      panelVisible={wide}
+      panel={
+        <NearbyPanel
+          index={index}
+          position={position}
+          types={types}
+          units={units}
+          onSelect={selectCamera}
+          onSearch={openSearch}
+          onDrive={startDrive}
+          onLayers={() => {
+            setSelected(null);
+            setLayersOpen(true);
+          }}
+        />
+      }
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  top: { position: 'absolute' },
+  bottom: { position: 'absolute', flexDirection: 'row', alignItems: 'flex-end' },
+  column: { alignItems: 'flex-end' },
+});

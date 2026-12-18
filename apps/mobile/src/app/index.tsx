@@ -1,9 +1,6 @@
-import { Text, View } from 'react-native';
+import { MapScreen } from '../map/MapScreen';
 
+/** Home: the map of cameras around you. */
 export default function Home() {
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Sightroute</Text>
-    </View>
-  );
+  return <MapScreen />;
 }

@@ -99,7 +99,7 @@ describe('writeOutputs and the CLI', () => {
     });
     expect(result?.outDir).toBe(join(dir, 'site/data'));
     const site = await readFile(join(dir, 'site/data/cameras.v1.json'));
-    const app = await readFile(join(dir, 'app/cameras.v1.json'));
+    const app = await readFile(join(dir, 'app/cameras.v1.camdata'));
     expect(app.equals(site)).toBe(true);
     const appManifest = JSON.parse(await readFile(join(dir, 'app/manifest.json'), 'utf8')) as {
       count: number;

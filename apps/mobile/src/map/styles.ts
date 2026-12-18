@@ -1,0 +1,181 @@
+import type {
+  CircleLayerSpecification,
+  FillLayerSpecification,
+  LineLayerSpecification,
+  SymbolLayerSpecification,
+} from '@maplibre/maplibre-react-native';
+import type { CameraType, LatLng } from '@sightroute/core';
+
+import type { ColorScheme, ThemeColors } from '../theme/tokens';
+
+/** A MapLibre style expression (the style spec's ExpressionSpecification). */
+export type ExpressionSpecification = Extract<
+  NonNullable<NonNullable<CircleLayerSpecification['paint']>['circle-radius']>,
+  readonly unknown[]
+>;
+
+/** OpenFreeMap vector styles (the only tile host the app talks to). */
+export const MAP_STYLE_URLS: Record<ColorScheme, string> = {
+  light: 'https://tiles.openfreemap.org/styles/liberty',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+};
+
+/** Shown when location is off: the continental US. */
+export const US_CENTER: LatLng = { lat: 39.5, lon: -98.35 };
+export const US_ZOOM = 3.3;
+/** Zoom when centered on the user: a few blocks around them. */
+export const USER_ZOOM = 14;
+
+/** A font every OpenFreeMap style's glyph server provides. */
+const LABEL_FONT = ['Noto Sans Bold'];
+
+/** Marker images (white glyphs) by camera type, drawn on the type's color. */
+export const CAMERA_GLYPHS: Record<CameraType, number> = {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  alpr: require('../../assets/icons/alpr.png') as number,
+  speed: require('../../assets/icons/speed.png') as number,
+  red_light: require('../../assets/icons/red_light.png') as number,
+  /* eslint-enable @typescript-eslint/no-require-imports */
+};
+
+function typeColor(colors: ThemeColors, key: ExpressionSpecification): ExpressionSpecification {
+  return [
+    'match',
+    key,
+    'alpr',
+    colors.camera.alpr,
+    'speed',
+    colors.camera.speed,
+    'red_light',
+    colors.camera.red_light,
+    colors.accent,
+  ];
+}
+
+/** Clusters (native) and grid counts (precomputed) both carry a count above 1 in `n`. */
+const CLUSTER_FILTER: ExpressionSpecification = [
+  'any',
+  ['has', 'point_count'],
+  ['>', ['get', 'n'], 1],
+];
+const SINGLE_FILTER: ExpressionSpecification = [
+  'all',
+  ['!', ['has', 'point_count']],
+  ['==', ['get', 'n'], 1],
+];
+
+/** The main type of a cluster: the one with the most cameras (ALPR wins ties). */
+const CLUSTER_TYPE: ExpressionSpecification = [
+  'case',
+  ['all', ['>=', ['get', 'a'], ['get', 's']], ['>=', ['get', 'a'], ['get', 'r']]],
+  'alpr',
+  ['>=', ['get', 's'], ['get', 'r']],
+  'speed',
+  'red_light',
+];
+
+/** "12", "980", "1.2k", "15k". */
+const CLUSTER_LABEL: ExpressionSpecification = [
+  'case',
+  ['>=', ['get', 'n'], 10000],
+  ['concat', ['to-string', ['round', ['/', ['get', 'n'], 1000]]], 'k'],
+  ['>=', ['get', 'n'], 1000],
+  ['concat', ['to-string', ['/', ['round', ['/', ['get', 'n'], 100]], 10]], 'k'],
+  ['to-string', ['get', 'n']],
+];
+
+/** Sums the per-type counts when the map clusters camera features. */
+export const CLUSTER_PROPERTIES = {
+  n: ['+', ['get', 'n']],
+  a: ['+', ['get', 'a']],
+  s: ['+', ['get', 's']],
+  r: ['+', ['get', 'r']],
+} satisfies Record<string, ExpressionSpecification>;
+
+export interface CameraLayerStyles {
+  clusterCircle: CircleLayerSpecification['paint'];
+  clusterLabel: {
+    layout: SymbolLayerSpecification['layout'];
+    paint: SymbolLayerSpecification['paint'];
+  };
+  cameraCircle: CircleLayerSpecification['paint'];
+  cameraGlyph: SymbolLayerSpecification['layout'];
+  wedge: FillLayerSpecification['paint'];
+  wedgeOutline: LineLayerSpecification['paint'];
+  clusterFilter: ExpressionSpecification;
+  singleFilter: ExpressionSpecification;
+}
+
+/** Paint and layout for the camera layer, colored with the theme's camera colors. */
+export function cameraLayerStyles(colors: ThemeColors): CameraLayerStyles {
+  const markerStroke = colors.background;
+  return {
+    clusterFilter: CLUSTER_FILTER,
+    singleFilter: SINGLE_FILTER,
+    clusterCircle: {
+      'circle-color': typeColor(colors, CLUSTER_TYPE),
+      'circle-opacity': 0.92,
+      'circle-radius': ['step', ['get', 'n'], 15, 10, 18, 100, 22, 1000, 27],
+      'circle-stroke-color': markerStroke,
+      'circle-stroke-width': 2,
+    },
+    clusterLabel: {
+      layout: {
+        'text-field': CLUSTER_LABEL,
+        'text-font': LABEL_FONT,
+        'text-size': 13,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: { 'text-color': '#FFFFFF' },
+    },
+    cameraCircle: {
+      'circle-color': typeColor(colors, ['get', 'type']),
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 7, 13, 11, 17, 14],
+      'circle-stroke-color': markerStroke,
+      'circle-stroke-width': 2,
+    },
+    cameraGlyph: {
+      'icon-image': ['get', 'type'],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.38, 13, 0.6, 17, 0.78],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+    },
+    wedge: {
+      'fill-color': typeColor(colors, ['get', 'type']),
+      'fill-opacity': 0.22,
+    },
+    wedgeOutline: {
+      'line-color': typeColor(colors, ['get', 'type']),
+      'line-opacity': 0.5,
+      'line-width': 1,
+    },
+  };
+}
+
+export interface RouteLayerStyles {
+  casing: LineLayerSpecification['paint'];
+  selected: LineLayerSpecification['paint'];
+  alternate: LineLayerSpecification['paint'];
+  lineLayout: LineLayerSpecification['layout'];
+}
+
+/** Route lines: the selected route in the accent color over a casing, alternates muted. */
+export function routeLayerStyles(colors: ThemeColors, scheme: ColorScheme): RouteLayerStyles {
+  return {
+    lineLayout: { 'line-cap': 'round', 'line-join': 'round' },
+    casing: {
+      'line-color': scheme === 'dark' ? '#0B3D31' : '#FFFFFF',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, 7, 16, 14],
+    },
+    selected: {
+      'line-color': colors.accent,
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, 4, 16, 9],
+    },
+    alternate: {
+      'line-color': scheme === 'dark' ? '#5B6B7A' : '#9AA7B4',
+      'line-width': ['interpolate', ['linear'], ['zoom'], 8, 3, 16, 7],
+      'line-opacity': 0.9,
+    },
+  };
+}
