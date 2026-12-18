@@ -23,7 +23,8 @@ export const routingStrings = {
     setAsWork: 'Set as Work',
     removeTitle: (which: string) => `Remove ${which}?`,
     remove: 'Remove',
-    privacyNote: 'Searches go through Sightroute’s relay and are never stored.',
+    privacyNote:
+      'Searches go through Sightroute’s relay, which keeps nothing, so Geoapify sees the words but not who you are.',
   },
 
   route: {
