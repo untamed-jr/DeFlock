@@ -164,28 +164,24 @@ request it. Options, in order of preference:
 `expo-location/next` (a newer API exported by the package, with a `LocationUpdatesHandle`) was
 not evaluated in depth and is not used.
 
-## Config this depends on (already in `app.config.ts`)
+## Config this depends on (in `app.config.ts`)
+
+Checked with `expo prebuild`: the generated Info.plist has only `NSLocationWhenInUseUsageDescription`
+among the location, motion and microphone keys, and `UIBackgroundModes` is exactly
+`location` and `audio`.
 
 - iOS: `UIBackgroundModes: ['location', 'audio']` and `NSLocationWhenInUseUsageDescription`.
+  expo-task-manager always adds a `fetch` mode; a small plugin in `app.config.ts`
+  (`withoutBackgroundFetch`) removes it, since no background fetch runs.
 - expo-location plugin: `isIosBackgroundLocationEnabled: true`,
-  `isAndroidForegroundServiceEnabled: true`, `isAndroidBackgroundLocationEnabled: false`.
-- Android: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `POST_NOTIFICATIONS`, and
-  `ACCESS_BACKGROUND_LOCATION` in `blockedPermissions`.
-
-## Recommended config change (not made yet)
-
-The expo-location config plugin writes `NSLocationAlwaysAndWhenInUseUsageDescription`,
-`NSLocationAlwaysUsageDescription` and `NSMotionUsageDescription` into Info.plist with default
-text unless each is set to `false` (`plugin/src/withLocation.ts`). `app.config.ts` does not set
-them, so the built app currently carries "Always" and motion usage strings it never uses. That
-invites App Review questions, and expo-location's legacy `requestPermissionsAsync` would ask for
-"Always" when those keys are present. Add to the `expo-location` plugin options:
-
-```ts
-locationAlwaysAndWhenInUsePermission: false,
-locationAlwaysPermission: false,
-motionUsagePermission: false,
-```
-
-Foreground permission needs only `NSLocationWhenInUseUsageDescription`
-(`ios/Requesters/EXBaseLocationRequester.m`), so nothing else changes.
+  `isAndroidForegroundServiceEnabled: true`, `isAndroidBackgroundLocationEnabled: false`, and
+  `locationAlwaysAndWhenInUsePermission`, `locationAlwaysPermission`, `motionUsagePermission`
+  and `locationFullAccuracyPermission` set to `false`, so no "Always", motion or temporary
+  full-accuracy strings are written.
+- expo-audio plugin: `microphonePermission: false`, `recordAudioAndroid: false`,
+  `enableBackgroundPlayback: false`. The app never records, and it never starts expo-audio's
+  lock-screen media service (only `setActiveForLockScreen` does), so neither the microphone
+  permission nor a media-playback foreground service is declared.
+- Android: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `POST_NOTIFICATIONS`. Blocked:
+  `ACCESS_BACKGROUND_LOCATION`, `RECORD_AUDIO`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`,
+  `SYSTEM_ALERT_WINDOW`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`.

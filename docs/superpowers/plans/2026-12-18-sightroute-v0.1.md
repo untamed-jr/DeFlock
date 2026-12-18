@@ -265,7 +265,7 @@ Endpoint: `https://overpass-api.de/api/interpreter` with a polite User-Agent "Si
 - Writes `site/data/manifest.json`: `{version:1, generatedAt, count, countsByType, sha256, bytes, license:"ODbL-1.0", attribution:"© OpenStreetMap contributors"}`.
 - Prints a report.
 
-**CLI:** `npm run build -w tools/camera-data -- --out site/data [--fixture path]`. The bundled app snapshot is copied to `apps/mobile/assets/data/cameras.v1.json` with `--app-snapshot`.
+**CLI:** `npm run build -w tools/camera-data -- --out site/data [--fixture path]`. The bundled app snapshot is written to `apps/mobile/assets/data/cameras.v1.camdata` (same bytes; the extension keeps Metro from parsing it as a JS module) with `--app-snapshot`.
 
 **Workflows:**
 

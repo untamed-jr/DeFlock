@@ -7,6 +7,8 @@ import { useEffect, useMemo } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+// Registers the trip location task and clears any left over from a previous run.
+import '../nav/locationTask';
 import { useSettings, useSettingsHydrated } from '../state/settings';
 import { useTheme } from '../theme/useTheme';
 
