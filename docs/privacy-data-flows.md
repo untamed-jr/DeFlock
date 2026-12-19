@@ -33,7 +33,7 @@ We still talk to servers, like any map app. The table below lists every network 
 - Requires the header `X-Sightroute-Client`. This is one shared token built into every copy of the app. It identifies the app, not you.
 - Builds a fresh upstream request with only an allow-list of fields, the header `accept` and our own `apiKey`. Your IP address, user agent, language, cookies, the app token and all other client headers are dropped before the request goes to Geoapify. Waypoint labels such as names and streets are dropped too.
 - Rounds the search bias to 2 decimal places (and, for the unused address-lookup endpoint, points to 4 decimal places, about 11 m). Route points are sent at 6 decimal places, the precision the app uses, and camera points to avoid at 5. Limits search text to 200 characters and route bodies to 32 KB.
-- Rate-limits with the Workers Rate Limiting binding (60 requests per minute per client). The key is a SHA-256 hash of the IP address, held in memory at the Cloudflare location for the 60-second window and never written anywhere. A hash is pseudonymous, not anonymous.
+- Rate-limits with the Workers Rate Limiting binding (180 requests per minute per client). The key is a SHA-256 hash of the IP address, held in memory at the Cloudflare location for the 60-second window and never written anywhere. A hash is pseudonymous, not anonymous.
 - Has Workers logs, observability and Logpush turned off, and contains no logging statements.
 - Responds with `cache-control: no-store`.
 - Cloudflare operates the network the relay runs on and processes connection data (such as IP addresses) to deliver and protect traffic, under its own privacy policy. We do not enable any Cloudflare feature that records request contents for us.

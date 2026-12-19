@@ -58,7 +58,7 @@ Errors are JSON `{"error": "<code>"}`:
 | 404    | `not_found`                                                                                                      | Unknown path.                                                                                                                                                                          |
 | 405    | `method_not_allowed`                                                                                             | Wrong method. The `Allow` header names the right one.                                                                                                                                  |
 | 413    | `body_too_large`                                                                                                 | Route body over 32 KB.                                                                                                                                                                 |
-| 429    | `rate_limited`                                                                                                   | Over 60 requests per minute. `Retry-After: 60`.                                                                                                                                        |
+| 429    | `rate_limited`                                                                                                   | Over 180 requests per minute. `Retry-After: 60`.                                                                                                                                       |
 | 502    | `upstream_unavailable`                                                                                           | Network error, timeout (10 s), redirect, upstream 404 or 5xx, the upstream refused our key or quota (401, 403, 429), an answer the relay can't translate, or an unknown `PROVIDER`.    |
 | 503    | `rate_limiter_unavailable`                                                                                       | The rate limiter failed, so the relay fails closed.                                                                                                                                    |
 
@@ -103,11 +103,13 @@ What this does **not** guarantee:
 | `GEOCODING_URL`    | var     | `{UPSTREAM_BASE}/geocoding/v1` | `valhalla` only: Pelias prefix, for a self-hosted Pelias, e.g. `https://pelias.example/v1`.                    |
 | `UPSTREAM_API_KEY` | secret  | none                           | Sent as `apiKey` (Geoapify) or `api_key` (Valhalla/Pelias). Leave unset for an upstream that needs no key.     |
 | `APP_TOKEN`        | secret  | none                           | Value the app sends in `X-Sightroute-Client`. If unset, every request gets 401.                                |
-| `RL`               | binding | 60 requests / 60 s             | Workers Rate Limiting binding.                                                                                 |
+| `RL`               | binding | 180 requests / 60 s            | Workers Rate Limiting binding.                                                                                 |
 
 Self-hosted Valhalla and Pelias usually run on separate hosts, so with `PROVIDER = "valhalla"` set `ROUTE_URL` and `GEOCODING_URL` rather than only `UPSTREAM_BASE`.
 
-Geoapify's free plan allows up to 5 requests a second for the whole key, shared by every user. The relay's own limit is per client (60 a minute), so a busy minute can still hit Geoapify's limit; the app then shows "temporarily unavailable" and the user can retry.
+Geoapify's free plan allows up to 5 requests a second for the whole key, shared by every user. The relay's own limit is per client (180 a minute), so a busy minute can still hit Geoapify's limit; the app then shows "temporarily unavailable" and the user can retry.
+
+The per-client limit is 180 rather than 60 because one Privacy route plan makes up to 7 route calls (plus a retry if a round fails), search makes one call per keystroke, and mobile carriers put many phones behind one IP address (CGNAT), which all share one key. The period stays 60 seconds, the longest the binding allows.
 
 ## Set the secrets
 

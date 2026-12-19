@@ -39,7 +39,7 @@ import {
 export interface Env extends UpstreamConfig {
   /** Shared token the app sends in `X-Sightroute-Client`. Secret. */
   APP_TOKEN: string;
-  /** Workers Rate Limiting binding: 60 requests per 60 s per client. */
+  /** Workers Rate Limiting binding: 180 requests per 60 s per client (see wrangler.toml). */
   RL: RateLimit;
 }
 
