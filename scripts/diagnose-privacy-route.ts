@@ -119,6 +119,25 @@ async function main(): Promise<void> {
   INDEX = index;
   console.log(`dataset: ${index.size} cameras`);
 
+  console.log('\n== Hypothesis: excluding a point on the road at the start breaks routing');
+  const start = { lat: 34.15362, lon: -118.25794 }; // on-road point beside a mapped camera
+  for (const offset of [0, 0.0003, 0.001]) {
+    try {
+      calls = 0;
+      await provider.route({
+        origin: { lat: start.lat - offset, lon: start.lon },
+        destination: { lat: 34.1508, lon: -118.4223 },
+        excludeLocations: [start],
+      });
+      console.log(`  origin ${Math.round(offset * 111000)} m before the excluded point: OK`);
+    } catch (err) {
+      console.log(
+        `  origin ${Math.round(offset * 111000)} m before the excluded point: ` +
+          (err instanceof Error ? err.message : String(err)),
+      );
+    }
+  }
+
   for (const trip of TRIPS) {
     console.log(`\n== ${trip.name}`);
     calls = 0;
