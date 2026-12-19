@@ -3,6 +3,7 @@ import { encodePolyline } from './polyline';
 import { camerasOnRoute, type RouteCameraHit } from './match';
 import type { CameraIndex } from './spatial';
 import type { CameraType, LatLng, Route, RouteProvider, RouteRequest } from './types';
+import { ValhallaError } from './valhalla';
 
 export interface ScoredRoute extends Route {
   /** Hits of the plan's `avoidTypes` on this route, in route order. */
@@ -10,6 +11,14 @@ export interface ScoredRoute extends Route {
   /** `hits.length`: cameras of the avoid types on this route. */
   cameraCount: number;
 }
+
+/**
+ * Why the search for a Privacy route stopped early:
+ * - `rate_limited`: the routing service said too many requests (HTTP 429);
+ * - `network`: the request failed without an HTTP status (no connection, a timeout);
+ * - `error`: anything else, such as a 5xx or the router finding no route around the cameras.
+ */
+export type DegradedReason = 'rate_limited' | 'network' | 'error';
 
 export interface PlannedRoutes {
   /** Up to 3 routes within the detour cap, fastest first; always includes the recommended one. */
@@ -23,11 +32,13 @@ export interface PlannedRoutes {
   /** Avoid-type cameras on the fastest route of the first response. */
   baselineCameraCount: number;
   /**
-   * True when an avoidance round failed (a provider error after the first request) and the best
-   * route so far was returned. The search for a Privacy route did not finish, so
-   * `unavoidableCount` may overstate what can't be avoided. Absent otherwise.
+   * True when an avoidance round failed (a provider error after the first request, still failing
+   * after one retry) and the best route so far was returned. The search for a Privacy route did
+   * not finish, so `unavoidableCount` may overstate what can't be avoided. Absent otherwise.
    */
   degraded?: boolean;
+  /** Why the avoidance round failed. Set exactly when `degraded` is. */
+  degradedReason?: DegradedReason;
 }
 
 export interface PlanOptions {
@@ -44,6 +55,11 @@ export interface PlanOptions {
   detourRatio?: number;
   /** Detour cap as seconds over the fastest duration. Default 900. The larger cap applies. */
   detourSeconds?: number;
+  /**
+   * Wait before retrying a failed avoidance round, in ms. Default 1000: long enough for a
+   * dropped mobile connection to come back, short enough not to hold up the preview.
+   */
+  retryDelayMs?: number;
   signal?: AbortSignal;
 }
 
@@ -60,6 +76,54 @@ export class NoRouteError extends Error {
 
 const ALTERNATES = 2;
 const MAX_ROUTES = 3;
+const RETRY_DELAY_MS = 1000;
+
+/**
+ * Why a provider call failed, from the error alone: core can't see the app's relay error types,
+ * so it reads an HTTP `status` property when there is one. 429 is `rate_limited`, no status is
+ * `network` (the request never got an answer), any other status is `error`. A router answer
+ * (`NoRouteError`, `ValhallaError`) is `error`: it has no status but the network was fine.
+ */
+export function degradedReasonOf(err: unknown): DegradedReason {
+  if (err instanceof NoRouteError || err instanceof ValhallaError) return 'error';
+  const status =
+    typeof err === 'object' && err !== null && 'status' in err ? err.status : undefined;
+  if (status === 429) return 'rate_limited';
+  return typeof status === 'number' ? 'error' : 'network';
+}
+
+/** The router answered (no route, or it rejected the request): asking again won't change it. */
+function isRouterAnswer(err: unknown): boolean {
+  return err instanceof NoRouteError || err instanceof ValhallaError;
+}
+
+/** The error an abort of `signal` ends the plan with: its reason, or an `AbortError`. */
+function abortErrorOf(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  if (reason instanceof Error) return reason;
+  const err = new Error('Aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
+/** Resolves after `ms`, or rejects as soon as `signal` aborts. */
+function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortErrorOf(signal));
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(abortErrorOf(signal!));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 function locKey(p: LatLng): string {
   return `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
@@ -84,8 +148,11 @@ function shapeKey(r: Route): string {
  * 4. Recommends the fewest cameras, ties broken by duration (privacy), or the fastest route.
  *
  * Only a failure of the first request propagates (or `NoRouteError` if it returns nothing). A
- * failing avoidance round ends the loop and the best route so far is returned with `degraded`
- * set. An abort always propagates.
+ * failing avoidance round is retried once after `retryDelayMs`, except when the router answered
+ * (`NoRouteError`, `ValhallaError`) or the service is rate limiting (HTTP 429: it asks for a
+ * minute, so an immediate retry would fail too). If it still fails, the loop ends and the best
+ * route so far is returned with `degraded` and `degradedReason` set. An abort always propagates,
+ * including one during the wait.
  */
 export async function planRoutes(
   provider: RouteProvider,
@@ -96,6 +163,7 @@ export async function planRoutes(
   const maxRounds = Math.max(0, Math.floor(opts.maxRounds ?? 6));
   const detourRatio = opts.detourRatio ?? 1.35;
   const detourSeconds = opts.detourSeconds ?? 900;
+  const retryDelayMs = Math.max(0, opts.retryDelayMs ?? RETRY_DELAY_MS);
   const { signal, avoidTypes } = opts;
 
   const pool: ScoredRoute[] = [];
@@ -119,12 +187,7 @@ export async function planRoutes(
 
   // Checked here too: a provider may ignore the signal, or settle just as the abort fires.
   const throwIfAborted = (): void => {
-    if (!signal?.aborted) return;
-    const reason: unknown = signal.reason;
-    if (reason instanceof Error) throw reason;
-    const err = new Error('Aborted');
-    err.name = 'AbortError';
-    throw err;
+    if (signal?.aborted) throw abortErrorOf(signal);
   };
 
   throwIfAborted();
@@ -146,7 +209,7 @@ export async function planRoutes(
   const withinCap = (): ScoredRoute[] => pool.filter((r) => r.durationSeconds <= cap);
   const bestPrivate = (): ScoredRoute => [...withinCap()].sort(byCameras)[0] ?? baseline;
 
-  let degraded = false;
+  let degradedReason: DegradedReason | undefined;
   if (opts.privacy && avoidTypes.length > 0) {
     const userExcludes = req.excludeLocations ?? [];
     const userKeys = new Set(userExcludes.map(locKey));
@@ -166,16 +229,27 @@ export async function planRoutes(
       if (next.every((p) => prior.has(locKey(p)))) break; // nothing new to exclude
       // `next` minus the user's own (which may hold duplicates, so don't slice by length).
       excluded = next.filter((p) => !userKeys.has(locKey(p)));
+      const roundReq: RouteRequest = { ...req, alternates: ALTERNATES, excludeLocations: next };
       let routes: Route[];
       try {
-        routes = await provider.route(
-          { ...req, alternates: ALTERNATES, excludeLocations: next },
-          signal,
-        );
+        routes = await provider.route(roundReq, signal);
       } catch (err) {
         if (signal?.aborted) throw err;
-        degraded = true; // keep what we have
-        break;
+        const reason = degradedReasonOf(err);
+        if (isRouterAnswer(err) || reason === 'rate_limited') {
+          degradedReason = reason; // keep what we have
+          break;
+        }
+        // Mobile connections drop for a moment; one retry rides that out.
+        await wait(retryDelayMs, signal);
+        throwIfAborted();
+        try {
+          routes = await provider.route(roundReq, signal);
+        } catch (retryErr) {
+          if (signal?.aborted) throw retryErr;
+          degradedReason = degradedReasonOf(retryErr); // keep what we have
+          break;
+        }
       }
       throwIfAborted();
       addRoutes(routes, round);
@@ -198,7 +272,7 @@ export async function planRoutes(
     avoidedCount: Math.max(0, baseline.cameraCount - recommended.cameraCount),
     unavoidableCount: recommended.cameraCount,
     baselineCameraCount: baseline.cameraCount,
-    ...(degraded ? { degraded: true } : {}),
+    ...(degradedReason ? { degraded: true, degradedReason } : {}),
   };
 }
 

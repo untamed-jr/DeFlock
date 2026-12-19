@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { destinationPoint, haversineMeters } from '../src/geo';
-import { MAX_EXCLUDE_LOCATIONS, NoRouteError, planRoutes } from '../src/planner';
+import { degradedReasonOf, MAX_EXCLUDE_LOCATIONS, NoRouteError, planRoutes } from '../src/planner';
 import { CameraIndex } from '../src/spatial';
 import type { Camera, LatLng, Route, RouteProvider, RouteRequest } from '../src/types';
+import { ValhallaError } from '../src/valhalla';
 
 const O = { lat: 40, lon: -75 };
 const D = destinationPoint(O, 0, 2000);
@@ -36,6 +37,11 @@ function fakeProvider(
 /** True when the request excludes a point within 1 m of `c` (the planner sends on-road points). */
 const excludes = (r: RouteRequest, c: LatLng): boolean =>
   (r.excludeLocations ?? []).some((p: LatLng) => haversineMeters(p, c) < 1);
+
+/** An error carrying an HTTP status, as the app's relay client throws. */
+function httpError(status: number): Error & { status: number } {
+  return Object.assign(new Error(`HTTP ${status}`), { status });
+}
 
 describe('planRoutes', () => {
   it('returns a camera-free alternate within the cap', async () => {
@@ -183,7 +189,11 @@ describe('planRoutes', () => {
       if (call > 0) throw new Error('relay down');
       return [lane('fast', 0, 600)];
     });
-    const plan = await planRoutes(provider, req, index, { privacy: true, avoidTypes: ['alpr'] });
+    const plan = await planRoutes(provider, req, index, {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 0,
+    });
     expect(plan.routes.map((r) => r.summary)).toEqual(['fast']);
     expect(plan.unavoidableCount).toBe(1);
   });
@@ -363,16 +373,158 @@ describe('planRoutes', () => {
     expect(provider.calls).toHaveLength(0);
   });
 
-  it('flags the plan as degraded when an avoidance round fails', async () => {
+  it('flags the plan as degraded when an avoidance round fails twice', async () => {
     const index = new CameraIndex([camOn('c1', 0, 1000)]);
     const provider = fakeProvider((_r, call) => {
       if (call > 0) throw new Error('relay down');
       return [lane('fast', 0, 600)];
     });
-    const plan = await planRoutes(provider, req, index, { privacy: true, avoidTypes: ['alpr'] });
+    const plan = await planRoutes(provider, req, index, {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 0,
+    });
     expect(plan.degraded).toBe(true);
+    // No HTTP status: the request never got an answer.
+    expect(plan.degradedReason).toBe('network');
     expect(plan.unavoidableCount).toBe(1);
+    // The first request, the failed round and its one retry, with the same exclusions.
+    expect(provider.calls).toHaveLength(3);
+    expect(provider.calls[2]).toEqual(provider.calls[1]);
+  });
+
+  it('retries a failed avoidance round once and is not degraded when the retry works', async () => {
+    const c1 = camOn('c1', 0, 1000);
+    const provider = fakeProvider((r, call) => {
+      if (call === 1) throw new Error('connection reset');
+      return excludes(r, c1) ? [lane('around', 300, 660)] : [lane('fast', 0, 600)];
+    });
+    const plan = await planRoutes(provider, req, new CameraIndex([c1]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 0,
+    });
+    expect(provider.calls).toHaveLength(3);
+    expect(plan.degraded).toBeUndefined();
+    expect(plan.degradedReason).toBeUndefined();
+    expect(plan.routes.find((r) => r.id === plan.recommendedId)?.summary).toBe('around');
+    expect(plan.unavoidableCount).toBe(0);
+  });
+
+  it('waits before the retry', async () => {
+    const provider = fakeProvider((_r, call) => {
+      if (call === 1) throw new Error('connection reset');
+      return [lane('fast', 0, 600)];
+    });
+    const started = Date.now();
+    await planRoutes(provider, req, new CameraIndex([camOn('c1', 0, 1000)]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 40,
+    });
+    expect(provider.calls).toHaveLength(3);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(35);
+  });
+
+  it('reports an HTTP error that fails twice as error', async () => {
+    const provider = fakeProvider((_r, call) => {
+      if (call > 0) throw httpError(502);
+      return [lane('fast', 0, 600)];
+    });
+    const plan = await planRoutes(provider, req, new CameraIndex([camOn('c1', 0, 1000)]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 0,
+    });
+    expect(provider.calls).toHaveLength(3);
+    expect(plan.degraded).toBe(true);
+    expect(plan.degradedReason).toBe('error');
+  });
+
+  it('reports the reason of the retry when it fails differently', async () => {
+    const provider = fakeProvider((_r, call) => {
+      if (call === 1) throw new Error('connection reset');
+      if (call === 2) throw httpError(429);
+      return [lane('fast', 0, 600)];
+    });
+    const plan = await planRoutes(provider, req, new CameraIndex([camOn('c1', 0, 1000)]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 0,
+    });
+    expect(provider.calls).toHaveLength(3);
+    expect(plan.degradedReason).toBe('rate_limited');
+  });
+
+  it('does not retry when rate limited and reports rate_limited', async () => {
+    const provider = fakeProvider((_r, call) => {
+      if (call > 0) throw httpError(429);
+      return [lane('fast', 0, 600)];
+    });
+    const plan = await planRoutes(provider, req, new CameraIndex([camOn('c1', 0, 1000)]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 0,
+    });
     expect(provider.calls).toHaveLength(2);
+    expect(plan.degraded).toBe(true);
+    expect(plan.degradedReason).toBe('rate_limited');
+    expect(plan.unavoidableCount).toBe(1);
+  });
+
+  it.each([
+    ['NoRouteError', new NoRouteError()],
+    ['a Valhalla no-route code', new ValhallaError(442, 'No path could be found for input')],
+  ])('does not retry when the router answers with %s', async (_name, error) => {
+    const provider = fakeProvider((_r, call) => {
+      if (call > 0) throw error;
+      return [lane('fast', 0, 600)];
+    });
+    const plan = await planRoutes(provider, req, new CameraIndex([camOn('c1', 0, 1000)]), {
+      privacy: true,
+      avoidTypes: ['alpr'],
+      retryDelayMs: 0,
+    });
+    expect(provider.calls).toHaveLength(2);
+    expect(plan.degraded).toBe(true);
+    expect(plan.degradedReason).toBe('error');
+  });
+
+  it('rethrows when aborted while waiting to retry, without retrying', async () => {
+    const controller = new AbortController();
+    const provider = fakeProvider((_r, call) => {
+      if (call > 0) {
+        // Abort once the planner has caught this and started waiting.
+        setTimeout(() => controller.abort(), 5);
+        throw new Error('connection reset');
+      }
+      return [lane('fast', 0, 600)];
+    });
+    const started = Date.now();
+    await expect(
+      planRoutes(provider, req, new CameraIndex([camOn('c1', 0, 1000)]), {
+        privacy: true,
+        avoidTypes: ['alpr'],
+        retryDelayMs: 10_000,
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(provider.calls).toHaveLength(2);
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it('classifies failures by HTTP status', () => {
+    expect(degradedReasonOf(httpError(429))).toBe('rate_limited');
+    expect(degradedReasonOf(httpError(502))).toBe('error');
+    expect(degradedReasonOf(httpError(401))).toBe('error');
+    expect(degradedReasonOf(new Error('Network request failed'))).toBe('network');
+    expect(degradedReasonOf(Object.assign(new Error('timeout'), { status: undefined }))).toBe(
+      'network',
+    );
+    expect(degradedReasonOf(Object.assign(new Error('odd'), { status: '429' }))).toBe('network');
+    expect(degradedReasonOf('not an error')).toBe('network');
+    expect(degradedReasonOf(new NoRouteError())).toBe('error');
+    expect(degradedReasonOf(new ValhallaError(400, 'Bad request'))).toBe('error');
   });
 
   it('does not flag a plan as degraded when every round answered', async () => {

@@ -149,9 +149,15 @@ flowchart TD
 - It stops after 6 rounds. In dense areas it returns the best route found with
   `unavoidableCount > 0` instead of failing, and the route card says "N cameras can't be avoided
   on this trip".
-- If the avoidance rounds fail but the first request worked, the app offers the fastest route
-  with its camera count. If the relay is down, it shows "Routing temporarily unavailable" while
-  the map and alerts keep working.
+- If an avoidance round fails, the planner waits about 1 s and retries it once, since mobile
+  connections drop for a moment. It does not retry an HTTP 429 (the relay asks the app to wait a
+  minute) or a router answer such as no route around the cameras. If the round still fails, the
+  loop stops and the plan returns the best route found so far with `degraded` set and a
+  `degradedReason`: `rate_limited` (HTTP 429), `network` (no answer: no connection or a timeout)
+  or `error` (anything else). The route card then says "Couldn't finish finding a Privacy route"
+  with the reason ("Sightroute is busy right now", "The connection dropped") and makes no
+  "can't be avoided" claim, and the preview offers Try again. If the first request fails, it
+  shows "Routing temporarily unavailable" while the map and alerts keep working.
 - On reroute (off the route for 2 consecutive fixes beyond 40 m plus GPS accuracy, and at least
   10 s since the last reroute), the same loop runs again with the same Privacy route setting.
 
