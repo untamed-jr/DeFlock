@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/untamed-jr/sightroute/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **core:** retry a failed Privacy route round once ([2fea0a4](https://github.com/untamed-jr/sightroute/commit/2fea0a48944e5088949ee35b65021a692b5c66f9))
+* **mobile:** say why a Privacy route search stopped ([2933bef](https://github.com/untamed-jr/sightroute/commit/2933befa1119d6019453963ab5d504656f4f15bd))
+* **relay:** allow 180 requests a minute per client ([30c3dcd](https://github.com/untamed-jr/sightroute/commit/30c3dcdd59b17b0aceb1f166575113f8b84ffdb7))
+
 ## [0.2.0](https://github.com/untamed-jr/sightroute/compare/v0.1.0...v0.2.0) (2026-12-18)
 
 
