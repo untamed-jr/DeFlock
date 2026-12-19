@@ -2,6 +2,7 @@ import {
   formatDistance,
   formatDuration,
   type CameraType,
+  type DegradedReason,
   type PlannedRoutes,
   type ScoredRoute,
   type Units,
@@ -35,6 +36,13 @@ export function formatClock(date: Date): string {
   return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
+/** What the card says under "Couldn't finish finding a Privacy route", by why the search stopped. */
+function degradedBody(reason: DegradedReason | undefined): string {
+  if (reason === 'rate_limited') return t.degradedBodyRateLimited;
+  if (reason === 'network') return t.degradedBodyNetwork;
+  return t.degradedBody;
+}
+
 /** The lines a route card shows, worked out without rendering (also used for its spoken label). */
 export function routeCardCopy(
   route: ScoredRoute,
@@ -65,7 +73,9 @@ export function routeCardCopy(
       privacyPick && !degraded && plan.unavoidableCount > 0
         ? t.unavoidable(plan.unavoidableCount)
         : undefined,
-    degraded: degraded ? { title: t.degradedTitle, body: t.degradedBody } : undefined,
+    degraded: degraded
+      ? { title: t.degradedTitle, body: degradedBody(plan.degradedReason) }
+      : undefined,
   };
 }
 

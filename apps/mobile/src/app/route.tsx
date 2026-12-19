@@ -211,20 +211,32 @@ function RoutePreview({ destination }: { destination: Place }) {
   else if (error) body = <PlanProblem error={error} onRetry={retry} />;
   else if (data) {
     body = (
-      <View accessibilityRole="radiogroup" style={{ gap: spacing.xs }}>
-        {data.routes.map((route) => (
-          <RouteCard
-            key={route.id}
-            route={route}
-            plan={data}
-            cameras={index ? (summaries.get(route.id) ?? EMPTY_SUMMARY) : null}
-            units={units}
-            selected={route.id === selectedId}
-            onPress={() => select(route.id)}
-            testID={`route-card-${route.id}`}
+      <>
+        <View accessibilityRole="radiogroup" style={{ gap: spacing.xs }}>
+          {data.routes.map((route) => (
+            <RouteCard
+              key={route.id}
+              route={route}
+              plan={data}
+              cameras={index ? (summaries.get(route.id) ?? EMPTY_SUMMARY) : null}
+              units={units}
+              selected={route.id === selectedId}
+              onPress={() => select(route.id)}
+              testID={`route-card-${route.id}`}
+            />
+          ))}
+        </View>
+        {/* The search for a Privacy route stopped early, and the recommended card says why:
+            offer to plan again. Kept outside the cards, which are radio buttons themselves. */}
+        {data.degraded ? (
+          <Button
+            label={t.retry}
+            variant="secondary"
+            onPress={retry}
+            testID="route-retry-degraded"
           />
-        ))}
-      </View>
+        ) : null}
+      </>
     );
   }
 

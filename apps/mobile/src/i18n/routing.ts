@@ -58,6 +58,8 @@ export const routingStrings = {
       `${n} ${n === 1 ? 'camera' : 'cameras'} can’t be avoided on this trip`,
     degradedTitle: 'Couldn’t finish finding a Privacy route',
     degradedBody: 'Showing the best route found so far.',
+    degradedBodyRateLimited: 'Sightroute is busy right now. Showing the best route found so far.',
+    degradedBodyNetwork: 'The connection dropped. Showing the best route found so far.',
     cardLabel: (parts: string[]) => parts.filter(Boolean).join(', '),
     selectHint: 'Selects this route',
     mapLabel: 'Map of the routes',

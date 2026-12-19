@@ -223,6 +223,28 @@ describe('route preview screen', () => {
     expect(retry).toHaveBeenCalledTimes(2);
   });
 
+  it('offers Try again when the search for a Privacy route stopped early', async () => {
+    mockPlan.mockImplementation(() => ({
+      data: { ...PLAN, degraded: true, degradedReason: 'rate_limited' },
+      loading: false,
+      retry,
+    }));
+    await render(<RoutePreviewScreen />);
+    expect(screen.getByText(t.degradedTitle)).toBeOnTheScreen();
+    expect(screen.getByText(t.degradedBodyRateLimited)).toBeOnTheScreen();
+    // The routes found so far stay usable.
+    expect(screen.getByTestId('route-go')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('route-retry-degraded'));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no Try again when the plan finished', async () => {
+    mockPlan.mockImplementation(() => ({ data: PLAN, loading: false, retry }));
+    await render(<RoutePreviewScreen />);
+    expect(screen.queryByTestId('route-retry-degraded')).toBeNull();
+    expect(screen.queryByText(t.retry)).toBeNull();
+  });
+
   it('goes back when opened without a destination', async () => {
     useTrip.getState().clear();
     mockPlan.mockImplementation(() => ({ loading: false, retry }));

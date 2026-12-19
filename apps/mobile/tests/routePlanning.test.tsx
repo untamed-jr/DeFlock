@@ -155,6 +155,22 @@ describe('usePlannedRoutes', () => {
     expect(result.current.data).toBeUndefined();
   });
 
+  it('keeps the routes found so far and says why when the relay rate limits a round', async () => {
+    const { provider, route } = fakeProvider(async (req) => {
+      if (req.excludeLocations?.length) throw new RelayUnavailableError(undefined, 429);
+      return [FAST];
+    });
+    const d = deps(provider);
+    const { result } = await renderHook(() => usePlannedRoutes(DEST, true, d));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.data?.recommendedId).toBe('fast');
+    expect(result.current.data?.degraded).toBe(true);
+    expect(result.current.data?.degradedReason).toBe('rate_limited');
+    // No retry into a rate limit: the first request and the one round.
+    expect(route).toHaveBeenCalledTimes(2);
+  });
+
   it('reports no_location without calling the relay', async () => {
     const { provider, route } = fakeProvider();
     const d = deps(provider, null);

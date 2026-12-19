@@ -176,6 +176,21 @@ describe('RouteCard', () => {
     expect(screen.getByRole('radio')).toHaveAccessibleName(new RegExp(t.degradedTitle));
   });
 
+  it.each([
+    ['rate_limited', routingStrings.route.degradedBodyRateLimited],
+    ['network', routingStrings.route.degradedBodyNetwork],
+    ['error', routingStrings.route.degradedBody],
+  ] as const)('says why the search stopped when the reason is %s', async (reason, body) => {
+    const t = routingStrings.route;
+    const plan: PlannedRoutes = { ...PRIVACY_PLAN, degraded: true, degradedReason: reason };
+    await render(
+      <RouteCard route={PRIVATE} plan={plan} cameras={SIX} units="imperial" selected now={NOW} />,
+    );
+    expect(screen.getByText(t.degradedTitle)).toBeOnTheScreen();
+    expect(screen.getByText(body)).toBeOnTheScreen();
+    expect(screen.getByRole('radio').props.accessibilityLabel).toContain(body);
+  });
+
   it('shows the degraded note only on the recommended route', async () => {
     const plan: PlannedRoutes = { ...PRIVACY_PLAN, degraded: true };
     await render(
