@@ -33,6 +33,11 @@ const TRIPS: { name: string; from: LatLng; to: LatLng }[] = [
     from: { lat: 34.146, lon: -118.256 },
     to: { lat: 34.1508, lon: -118.4223 },
   },
+  {
+    name: 'Glendale Galleria -> San Diego (long trip)',
+    from: { lat: 34.146, lon: -118.256 },
+    to: { lat: 32.7157, lon: -117.1611 },
+  },
 ];
 
 const fmt = (p: LatLng): string => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
@@ -46,6 +51,7 @@ let INDEX: CameraIndex | undefined;
 const provider: RouteProvider = {
   async route(req: RouteRequest): Promise<Route[]> {
     calls++;
+    const started = Date.now();
     const res = await fetch(`${RELAY}/v1/route`, {
       method: 'POST',
       headers: {
@@ -56,11 +62,19 @@ const provider: RouteProvider = {
       body: JSON.stringify(buildValhallaRequest(req)),
     });
     const body: unknown = await res.json();
-    if (!res.ok) throw new Error(`relay ${res.status} ${JSON.stringify(body)}`);
+    const ms = Date.now() - started;
+    if (!res.ok) {
+      console.log(
+        `  call ${calls}: excludes=${req.excludeLocations?.length ?? 0} FAILED after ${ms} ms: ` +
+          `HTTP ${res.status} ${JSON.stringify(body)}`,
+      );
+      throw new Error(`relay ${res.status} ${JSON.stringify(body)}`);
+    }
+    console.log(`  call ${calls}: answered in ${ms} ms`);
     const routes = parseValhallaResponse(body);
     const excluded = new Set((req.excludeLocations ?? []).map(fmt));
     for (const r of routes) {
-      const hits = camerasOnRoute(r.shape, INDEX!, { types: ['alpr'] });
+      const hits = camerasOnRoute(r.shape, INDEX!, { types: ['alpr', 'speed', 'red_light'] });
       console.log(
         `    -> ${hits.length} camera(s): ` +
           hits
@@ -82,7 +96,7 @@ const provider: RouteProvider = {
 };
 
 function describeHits(label: string, route: Route, index: CameraIndex): void {
-  const hits = camerasOnRoute(route.shape, index, { types: ['alpr'] });
+  const hits = camerasOnRoute(route.shape, index, { types: ['alpr', 'speed', 'red_light'] });
   console.log(`  ${label}: ${hits.length} ALPR camera(s) on route`);
   for (const h of hits) {
     const a = route.shape[h.shapeIndex]!;
@@ -109,12 +123,12 @@ async function main(): Promise<void> {
     console.log(`\n== ${trip.name}`);
     calls = 0;
     const req: RouteRequest = { origin: trip.from, destination: trip.to };
-    for (const maxRounds of [3, 6]) {
+    for (const maxRounds of [6]) {
       console.log(`  -- maxRounds ${maxRounds}`);
       calls = 0;
       const plan = await planRoutes(provider, req, index, {
         privacy: true,
-        avoidTypes: ['alpr'],
+        avoidTypes: ['alpr', 'speed', 'red_light'],
         maxRounds,
       });
       console.log(
